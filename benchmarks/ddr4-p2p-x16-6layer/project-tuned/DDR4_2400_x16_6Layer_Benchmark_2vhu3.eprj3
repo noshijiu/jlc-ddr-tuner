@@ -1,9 +1,9 @@
 {
-  "name": "DDR4_2400_x16_6Layer_Benchmark_1c6pm",
+  "name": "DDR4_2400_x16_6Layer_Benchmark_2vhu3",
   "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
   "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
-  "created_at": "2026-12-16 02:28:50",
-  "updated_at": "2026-12-16 02:28:50",
+  "created_at": "2026-12-16 03:11:50",
+  "updated_at": "2026-12-16 03:11:50",
   "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
   "content": "6-Layer DDR4-2400 x16 Point-to-Point benchmark featuring mixed microstrip (L1) + stripline (L16) Time-of-Flight skew.",
   "archive": false,
@@ -13,84 +13,75 @@
   "g_ticket": 1,
   "boards": [],
   "block_symbol_attrs_groups": {},
-  "default_sheet": "c68a4e5618ac649c",
+  "default_sheet": "b095cb7d5af432dc",
   "branch_uuid": "",
   "pcb_count": 0,
   "format": "folder",
   "profile": {
     "boards": {
-      "74d2efe484bc9975": {
-        "uuid": "74d2efe484bc9975",
+      "2703c2a13e86f425": {
+        "uuid": "2703c2a13e86f425",
         "title": "Board1",
         "zIndex": 1
       },
-      "8193d9ca72114e47": {
-        "uuid": "8193d9ca72114e47",
+      "a7769cb8c8c73778": {
+        "uuid": "a7769cb8c8c73778",
         "title": "Board1",
         "zIndex": 1
       }
     },
     "schematics": {
-      "6ef815333bac4f07": {
-        "uuid": "6ef815333bac4f07",
+      "a261c9350b4c2994": {
+        "uuid": "a261c9350b4c2994",
         "name": "Schematic1",
-        "board": "74d2efe484bc9975",
+        "board": "",
         "source": "",
-        "version": "1797359337071",
-        "updateTime": 1797359337071
+        "version": "1797361983281",
+        "updateTime": 1797361983281
       },
-      "2a10c66f5755d7c0": {
-        "uuid": "2a10c66f5755d7c0",
+      "28c914f1e3fd3fbb": {
+        "uuid": "28c914f1e3fd3fbb",
         "name": "Schematic1",
-        "board": "8193d9ca72114e47",
+        "board": "2703c2a13e86f425",
         "source": "",
-        "version": "1797359337753",
-        "updateTime": 1797359337753
+        "version": "1797361912033",
+        "updateTime": 1797361912033
       }
     },
     "sheets": {
-      "7d14cd29d6d70e91": {
-        "uuid": "7d14cd29d6d70e91",
+      "acb05337ec94a796": {
+        "uuid": "acb05337ec94a796",
         "title": "P1",
-        "schematic_uuid": "2a10c66f5755d7c0",
+        "schematic_uuid": "a261c9350b4c2994",
         "zIndex": 1,
         "source": "",
-        "version": "1797359337753",
-        "updateTime": 1797359337753
-      },
-      "c3f7aae9e65094bf": {
-        "uuid": "c3f7aae9e65094bf",
-        "title": "P1",
-        "schematic_uuid": "6ef815333bac4f07",
-        "zIndex": 1,
-        "source": "",
-        "version": "1797359337071",
-        "updateTime": 1797359337071
+        "version": "1797361918309",
+        "updateTime": 1797361918309
       }
     },
     "pcbs": {
-      "0bdfd2350e4b53e2": {
-        "uuid": "0bdfd2350e4b53e2",
+      "c06e2858d3501bc5": {
+        "uuid": "c06e2858d3501bc5",
         "title": "PCB1",
-        "board": "74d2efe484bc9975",
+        "board": "2703c2a13e86f425",
         "parent_uuid": "",
         "source": "",
-        "version": "1797359342455",
-        "updateTime": 1797359342455
+        "version": "1797362006258",
+        "updateTime": 1797362006258
       },
-      "ee4068e3a961d5fe": {
-        "uuid": "ee4068e3a961d5fe",
-        "title": "PCB1",
-        "board": "8193d9ca72114e47",
+      "4bf74c93d188554b": {
+        "uuid": "4bf74c93d188554b",
+        "title": "PCB1_1",
+        "board": "a7769cb8c8c73778",
         "parent_uuid": "",
         "source": "",
-        "version": "1797359332919",
-        "updateTime": 1797359332919
+        "version": "1797361913228",
+        "updateTime": 1797361913228
       }
     },
     "panels": {
-      "dc1c17e041be3d77": {
-        "uuid": "dc1c17e041be3d77",
+      "53b3b323fa785be5": {
+        "uuid": "53b3b323fa785be5",
         "title": "Panel1",
         "zIndex": null
       }
@@ -103,7 +94,7 @@
     "simulations": {}
   },
   "config": {
-    "defaultSheet": "c68a4e5618ac649c",
+    "defaultSheet": "b095cb7d5af432dc",
     "settings": {
       "UNIVERSAL": {
         "dataType": "UNIVERSAL",

@@ -1,11 +1,11 @@
 {
-  "name": "DDR3_TBranch_DualDRAM_Benchmark_1zq63",
+  "name": "DDR4_2400_x16_6Layer_Benchmark_2vhu3",
   "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
   "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
-  "created_at": "2026-12-16 02:47:08",
-  "updated_at": "2026-12-16 02:47:08",
+  "created_at": "2026-12-16 03:11:50",
+  "updated_at": "2026-12-16 03:11:50",
   "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
-  "content": "4-Layer DDR3-1333 T-Branch Dual-DRAM benchmark with asymmetric T-branch arms and DQ skew.",
+  "content": "6-Layer DDR4-2400 x16 Point-to-Point benchmark featuring mixed microstrip (L1) + stripline (L16) Time-of-Flight skew.",
   "archive": false,
   "cbb_project": 0,
   "thumb": "",
@@ -13,84 +13,84 @@
   "g_ticket": 1,
   "boards": [],
   "block_symbol_attrs_groups": {},
-  "default_sheet": "3af3ec5cbb09a95f",
+  "default_sheet": "b095cb7d5af432dc",
   "branch_uuid": "",
   "pcb_count": 0,
   "format": "folder",
   "profile": {
     "boards": {
-      "6951ae3c3197e016": {
-        "uuid": "6951ae3c3197e016",
+      "2703c2a13e86f425": {
+        "uuid": "2703c2a13e86f425",
         "title": "Board1",
         "zIndex": 1
       },
-      "569a592bad0bacaf": {
-        "uuid": "569a592bad0bacaf",
+      "a7769cb8c8c73778": {
+        "uuid": "a7769cb8c8c73778",
         "title": "Board1",
         "zIndex": 1
       }
     },
     "schematics": {
-      "182caadafe39974a": {
-        "uuid": "182caadafe39974a",
+      "28c914f1e3fd3fbb": {
+        "uuid": "28c914f1e3fd3fbb",
         "name": "Schematic1",
-        "board": "6951ae3c3197e016",
+        "board": "2703c2a13e86f425",
         "source": "",
-        "version": "1797360437004",
-        "updateTime": 1797360437004
+        "version": "1797361917667",
+        "updateTime": 1797361917667
       },
-      "913949446d650750": {
-        "uuid": "913949446d650750",
+      "a261c9350b4c2994": {
+        "uuid": "a261c9350b4c2994",
         "name": "Schematic1",
-        "board": "569a592bad0bacaf",
+        "board": "a7769cb8c8c73778",
         "source": "",
-        "version": "1797360437635",
-        "updateTime": 1797360437635
+        "version": "1797361918309",
+        "updateTime": 1797361918309
       }
     },
     "sheets": {
-      "0a12f3337a6282b7": {
-        "uuid": "0a12f3337a6282b7",
+      "acb05337ec94a796": {
+        "uuid": "acb05337ec94a796",
         "title": "P1",
-        "schematic_uuid": "913949446d650750",
+        "schematic_uuid": "a261c9350b4c2994",
         "zIndex": 1,
         "source": "",
-        "version": "1797360437635",
-        "updateTime": 1797360437635
+        "version": "1797361918309",
+        "updateTime": 1797361918309
       },
-      "93adab8002fb91e8": {
-        "uuid": "93adab8002fb91e8",
+      "8be7efe3a50bcb3f": {
+        "uuid": "8be7efe3a50bcb3f",
         "title": "P1",
-        "schematic_uuid": "182caadafe39974a",
+        "schematic_uuid": "28c914f1e3fd3fbb",
         "zIndex": 1,
         "source": "",
-        "version": "1797360437004",
-        "updateTime": 1797360437004
+        "version": "1797361917667",
+        "updateTime": 1797361917667
       }
     },
     "pcbs": {
-      "283ad81958ed3b72": {
-        "uuid": "283ad81958ed3b72",
+      "c06e2858d3501bc5": {
+        "uuid": "c06e2858d3501bc5",
         "title": "PCB1",
-        "board": "6951ae3c3197e016",
+        "board": "2703c2a13e86f425",
         "parent_uuid": "",
         "source": "",
-        "version": "1797360443269",
-        "updateTime": 1797360443269
+        "version": "1797361923208",
+        "updateTime": 1797361923208
       },
-      "61ca52a084254d49": {
-        "uuid": "61ca52a084254d49",
+      "4bf74c93d188554b": {
+        "uuid": "4bf74c93d188554b",
         "title": "PCB1_1",
-        "board": "569a592bad0bacaf",
+        "board": "a7769cb8c8c73778",
         "parent_uuid": "",
         "source": "",
-        "version": "1797360431060",
-        "updateTime": 1797360431060
+        "version": "1797361913228",
+        "updateTime": 1797361913228
       }
     },
     "panels": {
-      "c5400ddcb4b803e2": {
-        "uuid": "c5400ddcb4b803e2",
+      "53b3b323fa785be5": {
+        "uuid": "53b3b323fa785be5",
         "title": "Panel1",
         "zIndex": null
       }
@@ -103,7 +103,7 @@
     "simulations": {}
   },
   "config": {
-    "defaultSheet": "3af3ec5cbb09a95f",
+    "defaultSheet": "b095cb7d5af432dc",
     "settings": {
       "UNIVERSAL": {
         "dataType": "UNIVERSAL",

@@ -1,7 +1,7 @@
 {
-  "projectName": "DDR4_2400_x16_6Layer_Benchmark_1c6pm",
+  "projectName": "DDR4_2400_x16_6Layer_Benchmark_2vhu3",
   "boardName": "PCB1",
-  "extractedAt": "2026-12-15T18:29:05.582Z",
+  "extractedAt": "2026-12-15T19:12:06.495Z",
   "editorVersion": "4.1.128",
   "boardOutline": {
     "points": [
@@ -133,7 +133,7 @@
   },
   "tracks": [
     {
-      "id": "e7d1e765a2085ddc",
+      "id": "c99c961b48c85a0f",
       "net": "DDR4_DQS0_P",
       "layer": 1,
       "start": {
@@ -148,7 +148,7 @@
       "locked": false
     },
     {
-      "id": "afc4c4452e50bce1",
+      "id": "45980e4b8b6c8750",
       "net": "DDR4_DQS0_N",
       "layer": 1,
       "start": {
@@ -163,7 +163,7 @@
       "locked": false
     },
     {
-      "id": "c17e319da91e2468",
+      "id": "78728a9825a6b953",
       "net": "DDR4_DQ0",
       "layer": 1,
       "start": {
@@ -178,7 +178,7 @@
       "locked": false
     },
     {
-      "id": "02231e22d003d8d0",
+      "id": "2bb324db866849e0",
       "net": "DDR4_DQ1",
       "layer": 1,
       "start": {
@@ -193,7 +193,7 @@
       "locked": false
     },
     {
-      "id": "d1c6c5dde921777b",
+      "id": "40a08bbf332cdab8",
       "net": "DDR4_DQ2",
       "layer": 1,
       "start": {
@@ -208,7 +208,7 @@
       "locked": false
     },
     {
-      "id": "e0282ff7a1bae2e8",
+      "id": "841e6a3d63825892",
       "net": "DDR4_DQ3",
       "layer": 1,
       "start": {
@@ -223,7 +223,7 @@
       "locked": false
     },
     {
-      "id": "4bf150251f278a6a",
+      "id": "c259787e3693a560",
       "net": "DDR4_DM0",
       "layer": 1,
       "start": {
@@ -238,7 +238,7 @@
       "locked": false
     },
     {
-      "id": "0c17d1091eab475b",
+      "id": "84fac6d62a17dd6d",
       "net": "DDR4_DQS1_P",
       "layer": 1,
       "start": {
@@ -253,7 +253,7 @@
       "locked": false
     },
     {
-      "id": "788cff67f0ec7cb9",
+      "id": "4eff24da054caf5e",
       "net": "DDR4_DQS1_P",
       "layer": 16,
       "start": {
@@ -268,7 +268,7 @@
       "locked": false
     },
     {
-      "id": "9f7ae4f388aac73e",
+      "id": "8e784245e408764d",
       "net": "DDR4_DQS1_P",
       "layer": 1,
       "start": {
@@ -283,52 +283,52 @@
       "locked": false
     },
     {
-      "id": "e30a1933c7d1d540",
+      "id": "66f7198702139637",
       "net": "DDR4_DQS1_N",
       "layer": 1,
       "start": {
         "x": 520,
-        "y": 1272
+        "y": 1276
       },
       "end": {
-        "x": 670,
-        "y": 1272
+        "x": 680,
+        "y": 1276
       },
       "width": 8.5,
       "locked": false
     },
     {
-      "id": "9a9ff5a590fae679",
+      "id": "2b4eaabaad001584",
       "net": "DDR4_DQS1_N",
       "layer": 16,
       "start": {
-        "x": 670,
-        "y": 1272
+        "x": 680,
+        "y": 1276
       },
       "end": {
-        "x": 1910,
-        "y": 1272
+        "x": 1900,
+        "y": 1276
       },
       "width": 6,
       "locked": false
     },
     {
-      "id": "135d37fc53f1b614",
+      "id": "2668ac2e3f3ec314",
       "net": "DDR4_DQS1_N",
       "layer": 1,
       "start": {
-        "x": 1910,
-        "y": 1272
+        "x": 1900,
+        "y": 1276
       },
       "end": {
         "x": 2060,
-        "y": 1272
+        "y": 1276
       },
       "width": 8.5,
       "locked": false
     },
     {
-      "id": "87988728d514f73f",
+      "id": "ef8bd5d9e02eabc5",
       "net": "DDR4_DQ8",
       "layer": 1,
       "start": {
@@ -343,7 +343,7 @@
       "locked": false
     },
     {
-      "id": "0a2f614a0b7e4987",
+      "id": "bd7feb7b76ed4d8a",
       "net": "DDR4_DQ8",
       "layer": 16,
       "start": {
@@ -358,7 +358,7 @@
       "locked": false
     },
     {
-      "id": "79cc8b4e2f611c33",
+      "id": "5dbcd24047a65525",
       "net": "DDR4_DQ8",
       "layer": 1,
       "start": {
@@ -373,7 +373,7 @@
       "locked": false
     },
     {
-      "id": "a78474019284dadb",
+      "id": "ae52aaeb01e3041b",
       "net": "DDR4_DQ9",
       "layer": 1,
       "start": {
@@ -388,7 +388,7 @@
       "locked": false
     },
     {
-      "id": "ee3bfed424cb914b",
+      "id": "d4fa05c36d28605a",
       "net": "DDR4_DQ10",
       "layer": 1,
       "start": {
@@ -403,7 +403,7 @@
       "locked": false
     },
     {
-      "id": "03628a6ae323cc7e",
+      "id": "c75c64919906a378",
       "net": "DDR4_DQ10",
       "layer": 16,
       "start": {
@@ -418,7 +418,7 @@
       "locked": false
     },
     {
-      "id": "6ee97cd14e64fb1b",
+      "id": "33dd7d6e6a2d28ff",
       "net": "DDR4_DQ10",
       "layer": 1,
       "start": {
@@ -433,7 +433,7 @@
       "locked": false
     },
     {
-      "id": "371780e2a55c6126",
+      "id": "bb6edec0900caf59",
       "net": "DDR4_DQ11",
       "layer": 1,
       "start": {
@@ -448,7 +448,7 @@
       "locked": false
     },
     {
-      "id": "709b8a36281cd846",
+      "id": "6c2cfadf6bd26c96",
       "net": "DDR4_DQ11",
       "layer": 16,
       "start": {
@@ -463,7 +463,7 @@
       "locked": false
     },
     {
-      "id": "0af22d23425a9953",
+      "id": "4d7939d3322923ab",
       "net": "DDR4_DQ11",
       "layer": 1,
       "start": {
@@ -478,7 +478,7 @@
       "locked": false
     },
     {
-      "id": "5df14386107b6715",
+      "id": "72d42dce67ae35c0",
       "net": "DDR4_CLK_P",
       "layer": 1,
       "start": {
@@ -493,7 +493,7 @@
       "locked": false
     },
     {
-      "id": "5c3f3866f0df0613",
+      "id": "6e4494567519f24f",
       "net": "DDR4_CLK_N",
       "layer": 1,
       "start": {
@@ -508,7 +508,7 @@
       "locked": false
     },
     {
-      "id": "d492c467ca152604",
+      "id": "5ca388503d769c46",
       "net": "DDR4_A0",
       "layer": 1,
       "start": {
@@ -523,7 +523,7 @@
       "locked": false
     },
     {
-      "id": "54a3ebb42cb7b1c6",
+      "id": "8a55f6df4975500a",
       "net": "DDR4_A1",
       "layer": 1,
       "start": {
@@ -538,7 +538,7 @@
       "locked": false
     },
     {
-      "id": "7933391fd9beea58",
+      "id": "2b84c36374e7f896",
       "net": "DDR4_ACT_N",
       "layer": 1,
       "start": {
@@ -551,103 +551,190 @@
       },
       "width": 8.5,
       "locked": false
+    },
+    {
+      "id": "69799f635d9d7732",
+      "net": "GND",
+      "layer": 1,
+      "start": {
+        "x": 380,
+        "y": 290
+      },
+      "end": {
+        "x": 430,
+        "y": 290
+      },
+      "width": 12,
+      "locked": false
+    },
+    {
+      "id": "9a9e1fc0d1c21f3e",
+      "net": "GND",
+      "layer": 1,
+      "start": {
+        "x": 430,
+        "y": 290
+      },
+      "end": {
+        "x": 2200,
+        "y": 290
+      },
+      "width": 12,
+      "locked": false
+    },
+    {
+      "id": "a1e0e1fbc754865d",
+      "net": "GND",
+      "layer": 1,
+      "start": {
+        "x": 2200,
+        "y": 290
+      },
+      "end": {
+        "x": 2250,
+        "y": 290
+      },
+      "width": 12,
+      "locked": false
+    },
+    {
+      "id": "e9fda041e35f79b1",
+      "net": "VDDQ_1V2",
+      "layer": 1,
+      "start": {
+        "x": 380,
+        "y": 370
+      },
+      "end": {
+        "x": 430,
+        "y": 370
+      },
+      "width": 12,
+      "locked": false
     }
   ],
   "vias": [
     {
-      "id": "3bdb52fe714a65f5",
+      "id": "0529eef6b99c1f09",
       "net": "DDR4_DQS1_P",
       "x": 640,
       "y": 1240,
-      "holeDiameter": 10,
-      "diameter": 20,
+      "holeDiameter": 12,
+      "diameter": 24,
       "locked": false
     },
     {
-      "id": "9b718e53cdc2c027",
+      "id": "235094d090a06b94",
       "net": "DDR4_DQS1_P",
       "x": 2000,
       "y": 1240,
-      "holeDiameter": 10,
-      "diameter": 20,
+      "holeDiameter": 12,
+      "diameter": 24,
       "locked": false
     },
     {
-      "id": "2a04f635ae1cfda0",
+      "id": "e49eaf1c24ea232b",
       "net": "DDR4_DQS1_N",
-      "x": 670,
-      "y": 1272,
-      "holeDiameter": 10,
-      "diameter": 20,
+      "x": 680,
+      "y": 1276,
+      "holeDiameter": 12,
+      "diameter": 24,
       "locked": false
     },
     {
-      "id": "34c00cab0b95ab23",
+      "id": "ef813bfaf216f7ae",
       "net": "DDR4_DQS1_N",
-      "x": 1910,
-      "y": 1272,
-      "holeDiameter": 10,
-      "diameter": 20,
+      "x": 1900,
+      "y": 1276,
+      "holeDiameter": 12,
+      "diameter": 24,
       "locked": false
     },
     {
-      "id": "5504cba9f8f5e830",
+      "id": "f82c8b404f7d86a3",
       "net": "DDR4_DQ8",
       "x": 640,
       "y": 1400,
-      "holeDiameter": 10,
-      "diameter": 20,
+      "holeDiameter": 12,
+      "diameter": 24,
       "locked": false
     },
     {
-      "id": "a9d5d380fd3de84b",
+      "id": "0cc7ca9627c2a67e",
       "net": "DDR4_DQ8",
       "x": 1800,
       "y": 1400,
-      "holeDiameter": 10,
-      "diameter": 20,
+      "holeDiameter": 12,
+      "diameter": 24,
       "locked": false
     },
     {
-      "id": "a1a59fc35caf8f91",
+      "id": "1b0f6a5ccc136d14",
       "net": "DDR4_DQ10",
       "x": 640,
       "y": 1640,
-      "holeDiameter": 10,
-      "diameter": 20,
+      "holeDiameter": 12,
+      "diameter": 24,
       "locked": false
     },
     {
-      "id": "107895767426589a",
+      "id": "44bfa51805561ce1",
       "net": "DDR4_DQ10",
       "x": 1740,
       "y": 1640,
-      "holeDiameter": 10,
-      "diameter": 20,
+      "holeDiameter": 12,
+      "diameter": 24,
       "locked": false
     },
     {
-      "id": "1c033e9b812e34d4",
+      "id": "a4b6b41a331b01aa",
       "net": "DDR4_DQ11",
       "x": 640,
       "y": 1760,
-      "holeDiameter": 10,
-      "diameter": 20,
+      "holeDiameter": 12,
+      "diameter": 24,
       "locked": false
     },
     {
-      "id": "9e6f4e5166850ac5",
+      "id": "7e0f1ba266746cb9",
       "net": "DDR4_DQ11",
       "x": 1780,
       "y": 1760,
-      "holeDiameter": 10,
-      "diameter": 20,
+      "holeDiameter": 12,
+      "diameter": 24,
+      "locked": false
+    },
+    {
+      "id": "c6f977ac55dc760c",
+      "net": "GND",
+      "x": 430,
+      "y": 290,
+      "holeDiameter": 12,
+      "diameter": 24,
+      "locked": false
+    },
+    {
+      "id": "32f6500191cd17d3",
+      "net": "GND",
+      "x": 2200,
+      "y": 290,
+      "holeDiameter": 12,
+      "diameter": 24,
+      "locked": false
+    },
+    {
+      "id": "35f03cc13de9fa75",
+      "net": "VDDQ_1V2",
+      "x": 430,
+      "y": 370,
+      "holeDiameter": 12,
+      "diameter": 24,
       "locked": false
     }
   ],
   "pads": [
     {
-      "id": "d49cfcc0d0656a47",
+      "id": "7fe09d5e286a8eb9",
       "net": "DDR4_DQS0_P",
       "layer": 1,
       "x": 520,
@@ -658,7 +745,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "ad7c48e1d9bfa907",
+      "id": "a43e3f2f93c473b9",
       "net": "DDR4_DQS0_P",
       "layer": 1,
       "x": 2120,
@@ -669,7 +756,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "c23d6105b77d69af",
+      "id": "8e0f6252888499ad",
       "net": "DDR4_DQS0_N",
       "layer": 1,
       "x": 520,
@@ -680,7 +767,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "92c1d65253ee9940",
+      "id": "4c63f0ec4d86ec85",
       "net": "DDR4_DQS0_N",
       "layer": 1,
       "x": 2040,
@@ -691,7 +778,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "82bfb4cd8f269740",
+      "id": "1c81b6b256b3fe8d",
       "net": "DDR4_DQ0",
       "layer": 1,
       "x": 520,
@@ -702,7 +789,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "5f4b80a6bd90a85b",
+      "id": "2c9a194447381653",
       "net": "DDR4_DQ0",
       "layer": 1,
       "x": 1860,
@@ -713,7 +800,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "4587d0665f06e60d",
+      "id": "ec33ce9fa55ea53a",
       "net": "DDR4_DQ1",
       "layer": 1,
       "x": 520,
@@ -724,7 +811,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "93f3e50aa77e6fd7",
+      "id": "94389bcf421ad8a2",
       "net": "DDR4_DQ1",
       "layer": 1,
       "x": 1900,
@@ -735,7 +822,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "8285c24c3a82eb6f",
+      "id": "90276562da8d3b6b",
       "net": "DDR4_DQ2",
       "layer": 1,
       "x": 520,
@@ -746,7 +833,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "a38492ab16299a97",
+      "id": "6369aeb875aceadb",
       "net": "DDR4_DQ2",
       "layer": 1,
       "x": 1820,
@@ -757,7 +844,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "668fe536a88b435f",
+      "id": "fc2937004e1616f7",
       "net": "DDR4_DQ3",
       "layer": 1,
       "x": 520,
@@ -768,7 +855,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "f84bdd6c475a07b6",
+      "id": "a9431edfc85c22c4",
       "net": "DDR4_DQ3",
       "layer": 1,
       "x": 1940,
@@ -779,7 +866,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "7733ca8bb5b541ee",
+      "id": "927c0de3125af08c",
       "net": "DDR4_DM0",
       "layer": 1,
       "x": 520,
@@ -790,7 +877,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "90b38812b2f3dd0b",
+      "id": "051d7350c2d6ca06",
       "net": "DDR4_DM0",
       "layer": 1,
       "x": 1880,
@@ -801,7 +888,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "038663a617bbc348",
+      "id": "b557a7b8d80231c9",
       "net": "DDR4_DQS1_P",
       "layer": 1,
       "x": 520,
@@ -812,7 +899,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "ce6c99a572a695ea",
+      "id": "8b7261de09e7b475",
       "net": "DDR4_DQS1_P",
       "layer": 1,
       "x": 2120,
@@ -823,29 +910,29 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "fdd05dfe8dececc8",
+      "id": "c6146ed18352f8f8",
       "net": "DDR4_DQS1_N",
       "layer": 1,
       "x": 520,
-      "y": 1272,
+      "y": 1276,
       "width": 12,
       "height": 12,
       "padNumber": "C2",
       "componentDesignator": "U1"
     },
     {
-      "id": "1acf5f123875b591",
+      "id": "7b9e27b790ce8698",
       "net": "DDR4_DQS1_N",
       "layer": 1,
       "x": 2060,
-      "y": 1272,
+      "y": 1276,
       "width": 12,
       "height": 12,
       "padNumber": "C2",
       "componentDesignator": "U2"
     },
     {
-      "id": "76cef6fe348bf8c3",
+      "id": "5deb4c33af47fce3",
       "net": "DDR4_DQ8",
       "layer": 1,
       "x": 520,
@@ -856,7 +943,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "9a6abd8a12251ffb",
+      "id": "af2f2370a7b377a6",
       "net": "DDR4_DQ8",
       "layer": 1,
       "x": 1920,
@@ -867,7 +954,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "345c2d2cc86ff4d7",
+      "id": "3b56ae46b98d4e54",
       "net": "DDR4_DQ9",
       "layer": 1,
       "x": 520,
@@ -878,7 +965,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "5883975ff5d7b4f9",
+      "id": "11eb43532955378e",
       "net": "DDR4_DQ9",
       "layer": 1,
       "x": 2120,
@@ -889,7 +976,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "cba7792e29970dc6",
+      "id": "4d9cf17981c78632",
       "net": "DDR4_DQ10",
       "layer": 1,
       "x": 520,
@@ -900,7 +987,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "e2fd391942eafd44",
+      "id": "84864820e44a3fd1",
       "net": "DDR4_DQ10",
       "layer": 1,
       "x": 1860,
@@ -911,7 +998,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "c66362c2d248eb49",
+      "id": "fb378dab32c39636",
       "net": "DDR4_DQ11",
       "layer": 1,
       "x": 520,
@@ -922,7 +1009,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "c9bd67b4b59b9eb4",
+      "id": "f3e509320b0fe742",
       "net": "DDR4_DQ11",
       "layer": 1,
       "x": 1900,
@@ -933,7 +1020,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "4fd7158d610203b1",
+      "id": "48c68e5beaa7e9b3",
       "net": "DDR4_CLK_P",
       "layer": 1,
       "x": 520,
@@ -944,7 +1031,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "f5da3bfdc9092b74",
+      "id": "4fc04c3d9118d60a",
       "net": "DDR4_CLK_P",
       "layer": 1,
       "x": 2220,
@@ -955,7 +1042,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "5ec58e24fc72a158",
+      "id": "eae8c7a3694a4631",
       "net": "DDR4_CLK_N",
       "layer": 1,
       "x": 520,
@@ -966,7 +1053,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "953670c1a867b508",
+      "id": "c258423aa7c64047",
       "net": "DDR4_CLK_N",
       "layer": 1,
       "x": 2160,
@@ -977,7 +1064,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "f8de669ac12f7288",
+      "id": "7531473fbb6833c8",
       "net": "DDR4_A0",
       "layer": 1,
       "x": 520,
@@ -988,7 +1075,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "740afa350c55e0d7",
+      "id": "8dfeb6796726e3a4",
       "net": "DDR4_A0",
       "layer": 1,
       "x": 1960,
@@ -999,7 +1086,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "dbbf7c130f07eac7",
+      "id": "61a2b94ffe53f7f4",
       "net": "DDR4_A1",
       "layer": 1,
       "x": 520,
@@ -1010,7 +1097,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "ad4279476e0582fd",
+      "id": "42b580ef51b2e892",
       "net": "DDR4_A1",
       "layer": 1,
       "x": 1920,
@@ -1021,7 +1108,7 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "5fdc669b047de633",
+      "id": "6064b40879ada48e",
       "net": "DDR4_ACT_N",
       "layer": 1,
       "x": 520,
@@ -1032,7 +1119,7 @@
       "componentDesignator": "U1"
     },
     {
-      "id": "978c22ccf06f31fb",
+      "id": "77a890798ded6fdf",
       "net": "DDR4_ACT_N",
       "layer": 1,
       "x": 1980,
@@ -1043,35 +1130,35 @@
       "componentDesignator": "U2"
     },
     {
-      "id": "0a5aa7ac1a979f9e",
+      "id": "636b601fdbef8b72",
       "net": "GND",
       "layer": 1,
       "x": 380,
-      "y": 360,
-      "width": 14,
-      "height": 14,
+      "y": 290,
+      "width": 12,
+      "height": 12,
       "padNumber": "GND1",
       "componentDesignator": "U1"
     },
     {
-      "id": "bb7808e76f1d44d4",
+      "id": "99712ad8b0e6de70",
       "net": "GND",
       "layer": 1,
       "x": 2250,
-      "y": 360,
-      "width": 14,
-      "height": 14,
+      "y": 290,
+      "width": 12,
+      "height": 12,
       "padNumber": "GND1",
       "componentDesignator": "U2"
     },
     {
-      "id": "a758cf0972e4e7ac",
+      "id": "3209303131140f83",
       "net": "VDDQ_1V2",
       "layer": 1,
       "x": 380,
-      "y": 420,
-      "width": 14,
-      "height": 14,
+      "y": 370,
+      "width": 12,
+      "height": 12,
       "padNumber": "VDD1",
       "componentDesignator": "U1"
     }
@@ -1084,7 +1171,7 @@
       "role": "controller",
       "layer": 1,
       "x": 506,
-      "y": 1249.2,
+      "y": 1243.4,
       "rotation": 0
     },
     {
@@ -1094,13 +1181,13 @@
       "role": "dram",
       "layer": 1,
       "x": 2001.6,
-      "y": 1292.8,
+      "y": 1289.4,
       "rotation": 0
     }
   ],
   "pours": [
     {
-      "id": "8faeeee211666a73",
+      "id": "f0edcd4728b9491e",
       "net": "GND",
       "layer": 15,
       "name": "GND_L2",
@@ -1126,7 +1213,7 @@
       }
     },
     {
-      "id": "de333550aa205cd1",
+      "id": "9bcf0edf232b0084",
       "net": "GND",
       "layer": 17,
       "name": "GND_L4",
@@ -1152,7 +1239,7 @@
       }
     },
     {
-      "id": "31d863f265f0a088",
+      "id": "f7e80ddbd00cf41c",
       "net": "VDDQ_1V2",
       "layer": 18,
       "name": "VDDQ_L5",
@@ -1181,66 +1268,5 @@
   "keepouts": [],
   "existingDiffPairs": [],
   "existingEqualLengthGroups": [],
-  "existingDrcViolations": [
-    {
-      "ruleName": "viaSize",
-      "severity": "error",
-      "message": "{\"ruleName\":\"viaSize\",\"errorType\":\"Via Size\",\"layerIds\":[12],\"position\":{\"x\":640,\"y\":1240},\"obj1\":\"3bdb52fe714a65f5\",\"obj1Type\":\"\",\"explanation\":\"viaSize\",\"globalIndex\":\"err0\"}"
-    },
-    {
-      "ruleName": "viaSize",
-      "severity": "error",
-      "message": "{\"ruleName\":\"viaSize\",\"errorType\":\"Via Size\",\"layerIds\":[12],\"position\":{\"x\":2000,\"y\":1240},\"obj1\":\"9b718e53cdc2c027\",\"obj1Type\":\"\",\"explanation\":\"viaSize\",\"globalIndex\":\"err1\"}"
-    },
-    {
-      "ruleName": "viaSize",
-      "severity": "error",
-      "message": "{\"ruleName\":\"viaSize\",\"errorType\":\"Via Size\",\"layerIds\":[12],\"position\":{\"x\":670,\"y\":1272},\"obj1\":\"2a04f635ae1cfda0\",\"obj1Type\":\"\",\"explanation\":\"viaSize\",\"globalIndex\":\"err2\"}"
-    },
-    {
-      "ruleName": "viaSize",
-      "severity": "error",
-      "message": "{\"ruleName\":\"viaSize\",\"errorType\":\"Via Size\",\"layerIds\":[12],\"position\":{\"x\":1910,\"y\":1272},\"obj1\":\"34c00cab0b95ab23\",\"obj1Type\":\"\",\"explanation\":\"viaSize\",\"globalIndex\":\"err3\"}"
-    },
-    {
-      "ruleName": "viaSize",
-      "severity": "error",
-      "message": "{\"ruleName\":\"viaSize\",\"errorType\":\"Via Size\",\"layerIds\":[12],\"position\":{\"x\":640,\"y\":1400},\"obj1\":\"5504cba9f8f5e830\",\"obj1Type\":\"\",\"explanation\":\"viaSize\",\"globalIndex\":\"err4\"}"
-    },
-    {
-      "ruleName": "viaSize",
-      "severity": "error",
-      "message": "{\"ruleName\":\"viaSize\",\"errorType\":\"Via Size\",\"layerIds\":[12],\"position\":{\"x\":1800,\"y\":1400},\"obj1\":\"a9d5d380fd3de84b\",\"obj1Type\":\"\",\"explanation\":\"viaSize\",\"globalIndex\":\"err5\"}"
-    },
-    {
-      "ruleName": "viaSize",
-      "severity": "error",
-      "message": "{\"ruleName\":\"viaSize\",\"errorType\":\"Via Size\",\"layerIds\":[12],\"position\":{\"x\":640,\"y\":1640},\"obj1\":\"a1a59fc35caf8f91\",\"obj1Type\":\"\",\"explanation\":\"viaSize\",\"globalIndex\":\"err6\"}"
-    },
-    {
-      "ruleName": "viaSize",
-      "severity": "error",
-      "message": "{\"ruleName\":\"viaSize\",\"errorType\":\"Via Size\",\"layerIds\":[12],\"position\":{\"x\":1740,\"y\":1640},\"obj1\":\"107895767426589a\",\"obj1Type\":\"\",\"explanation\":\"viaSize\",\"globalIndex\":\"err7\"}"
-    },
-    {
-      "ruleName": "viaSize",
-      "severity": "error",
-      "message": "{\"ruleName\":\"viaSize\",\"errorType\":\"Via Size\",\"layerIds\":[12],\"position\":{\"x\":640,\"y\":1760},\"obj1\":\"1c033e9b812e34d4\",\"obj1Type\":\"\",\"explanation\":\"viaSize\",\"globalIndex\":\"err8\"}"
-    },
-    {
-      "ruleName": "viaSize",
-      "severity": "error",
-      "message": "{\"ruleName\":\"viaSize\",\"errorType\":\"Via Size\",\"layerIds\":[12],\"position\":{\"x\":1780,\"y\":1760},\"obj1\":\"9e6f4e5166850ac5\",\"obj1Type\":\"\",\"explanation\":\"viaSize\",\"globalIndex\":\"err9\"}"
-    },
-    {
-      "ruleName": "Common",
-      "severity": "error",
-      "message": "{\"ruleName\":\"Common\",\"errorType\":\"No Connection\",\"layerIds\":[1],\"position\":{\"x\":380,\"y\":360},\"obj1\":\"0a5aa7ac1a979f9e\",\"obj1Type\":\"SMD Pad\",\"explanation\":\"Common\",\"globalIndex\":\"err10\"}"
-    },
-    {
-      "ruleName": "Common",
-      "severity": "error",
-      "message": "{\"ruleName\":\"Common\",\"errorType\":\"No Connection\",\"layerIds\":[1],\"position\":{\"x\":2250,\"y\":360},\"obj1\":\"bb7808e76f1d44d4\",\"obj1Type\":\"SMD Pad\",\"explanation\":\"Common\",\"globalIndex\":\"err11\"}"
-    }
-  ]
+  "existingDrcViolations": []
 }
