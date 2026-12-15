@@ -1,0 +1,16 @@
+{
+  "name": "@jlc-ddr-tuner/cli",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "ddr-tuner": "./dist/index.js"
+  },
+  "dependencies": {
+    "@jlc-ddr-tuner/bridge": "1.0.0",
+    "@jlc-ddr-tuner/core": "1.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

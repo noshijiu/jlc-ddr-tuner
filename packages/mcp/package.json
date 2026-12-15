@@ -1,0 +1,18 @@
+{
+  "name": "@jlc-ddr-tuner/mcp",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "ddr-tuner-mcp": "./dist/index.js"
+  },
+  "dependencies": {
+    "@jlc-ddr-tuner/bridge": "1.0.0",
+    "@jlc-ddr-tuner/core": "1.0.0",
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "zod": "^3.24.2"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

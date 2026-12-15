@@ -1,0 +1,26 @@
+{
+  "name": "jlc-ddr-tuner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "嘉立创EDA专业版 DDR3/DDR4 高速布线调优助手 — 核心物理引擎、CLI 工具、MCP Server 与原生扩展插件 (.eext)",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "pack:ext": "npm run pack --workspace=@jlc-ddr-tuner/extension",
+    "ddr-tuner": "node packages/cli/dist/index.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.2",
+    "@types/node": "^22.13.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

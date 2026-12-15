@@ -1,0 +1,14 @@
+{
+  "name": "@jlc-ddr-tuner/extension",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@jlc-ddr-tuner/core": "1.0.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "pack": "node scripts/build.mjs --pack",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

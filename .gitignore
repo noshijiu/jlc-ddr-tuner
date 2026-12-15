@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.tsbuildinfo
+tmp/
+.DS_Store
+Thumbs.db
+*.log
+packages/extension/build/*.zip
