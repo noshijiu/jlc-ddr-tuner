@@ -1,0 +1,37 @@
+{
+  "name": "jlc-ddr-tuner",
+  "uuid": "9f4e2a8c7d1b4e6fa239c5810d4b7e21",
+  "displayName": "DDR 布线调优助手 (JLC DDR Tuner)",
+  "description": "面向 DDR3/DDR4 高速总线的拓扑提取、飞行时间/偏斜/3W串扰/参考平面跨分割/VTT端接多维核查，以及无 DRC 冲突的 45° 倒角蛇形绕线自动调优与闭环验证插件。",
+  "version": "1.0.0",
+  "publisher": "JLC DDR Tuner Team",
+  "license": "MIT",
+  "engines": {
+    "eda": "^2.2.0"
+  },
+  "categories": ["tool"],
+  "entry": "./dist/index",
+  "images": {
+    "logo": "./images/logo.png"
+  },
+  "headerMenus": {
+    "pcb": [
+      {
+        "id": "jlcDdrTunerRoot",
+        "title": "DDR 调优助手",
+        "menuItems": [
+          {
+            "id": "jlcDdrTunerOpenPanel",
+            "title": "打开 DDR 布线调优面板...",
+            "registerFn": "openPanel"
+          },
+          {
+            "id": "jlcDdrTunerQuickAudit",
+            "title": "快速 DDR 时序与 SI 核查",
+            "registerFn": "quickAudit"
+          }
+        ]
+      }
+    ]
+  }
+}

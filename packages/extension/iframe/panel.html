@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>DDR 布线调优助手</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 14px; font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #0f172a; color: #f1f5f9; font-size: 13px; }
+    h1 { font-size: 16px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    select, button { border-radius: 6px; border: 1px solid #334155; padding: 7px 10px; font-size: 12px; cursor: pointer; }
+    select { background: #1e293b; color: #f8fafc; }
+    button { background: #1e293b; color: #e2e8f0; font-weight: 600; }
+    button.primary { background: #0ea5e9; border-color: #0ea5e9; color: #082f49; }
+    button.success { background: #22c55e; border-color: #22c55e; color: #052e16; }
+    button:hover { filter: brightness(1.08); }
+    .status { padding: 8px 10px; border-radius: 6px; margin-bottom: 12px; font-size: 12px; background: #1e293b; border-left: 3px solid #38bdf8; }
+    .status-ok { border-left-color: #22c55e; color: #bbf7d0; }
+    .status-err { border-left-color: #ef4444; color: #fecaca; }
+    .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; }
+    .kpi-l { font-size: 11px; color: #94a3b8; }
+    .kpi-v { font-size: 18px; font-weight: 700; margin-top: 2px; }
+    .plan-box { background: #0c2231; border: 1px solid #0284c7; border-radius: 8px; padding: 10px; margin-bottom: 12px; font-size: 12px; }
+    .findings { display: flex; flex-direction: column; gap: 8px; max-height: 430px; overflow-y: auto; }
+    .finding-card { background: #1e293b; border: 1px solid #334155; border-left: 3px solid #64748b; border-radius: 6px; padding: 8px 10px; }
+    .finding-card.sev-fail { border-left-color: #ef4444; }
+    .finding-card.sev-warn { border-left-color: #f59e0b; }
+    .finding-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
+    .tag-fail { background: rgba(239,68,68,0.25); color: #fca5a5; }
+    .tag-warn { background: rgba(245,158,11,0.25); color: #fcd34d; }
+    .finding-detail { font-size: 11px; color: #94a3b8; }
+    .finding-rec { font-size: 11px; color: #cbd5e1; margin-top: 4px; }
+    .finding-actions { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .mini-btn { padding: 3px 8px; font-size: 11px; background: #0f172a; border: 1px solid #475569; color: #38bdf8; }
+    .empty-ok { text-align: center; padding: 24px; color: #4ade80; font-weight: 600; background: rgba(34,197,94,0.08); border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h1>⚡ 嘉立创EDA DDR 布线调优助手 <span style="font-size:11px;color:#94a3b8">v1.0.0</span></h1>
+
+  <div class="toolbar">
+    <select id="stdSelect">
+      <option value="DDR3-1333">DDR3-1333</option>
+      <option value="DDR3-1600" selected>DDR3-1600</option>
+      <option value="DDR4-2400">DDR4-2400</option>
+      <option value="DDR4-3200">DDR4-3200</option>
+    </select>
+    <button id="btnScan" class="primary">1. 扫描核查</button>
+    <button id="btnApply" class="success">2. 一键蛇形调优写回</button>
+    <button id="btnUndo">撤销</button>
+    <button id="btnExport">导出 HTML 报告</button>
+  </div>
+
+  <div id="statusBar" class="status">点击「1. 扫描核查」读取当前 PCB 叠层、DDR 拓扑、时序裕量与跨分割风险。</div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="kpi-l">综合健康评分</div><div id="kpiScore" class="kpi-v">--</div></div>
+    <div class="kpi"><div class="kpi-l">最大字节组偏斜</div><div id="kpiByteSkew" class="kpi-v">--</div></div>
+    <div class="kpi"><div class="kpi-l">最大差分对偏斜</div><div id="kpiDiffSkew" class="kpi-v">--</div></div>
+    <div class="kpi"><div class="kpi-l">跨分割 / 3W串扰</div><div id="kpiSplitXtalk" class="kpi-v">--</div></div>
+  </div>
+
+  <div id="planSummary"></div>
+  <div id="findingsList" class="findings"></div>
+
+  <script src="./panel.bundle.js"></script>
+</body>
+</html>
