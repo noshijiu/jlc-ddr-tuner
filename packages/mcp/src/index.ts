@@ -91,9 +91,16 @@ server.tool(
     sessionId: z.string().optional().describe('Active JLCEDA Pro CLI session ID'),
     snapshotPath: z.string().optional().describe('Path to extracted PCB snapshot .json'),
     standard: standardEnum.default('DDR3-1600').describe('Target DDR speed grade'),
+    packageDelaysPs: z
+      .record(z.number())
+      .optional()
+      .describe('Optional IC package pin delay overrides in ps (keyed by "U1.A1" or net name)'),
   },
-  async ({ projectPath, sessionId, snapshotPath, standard }) => {
-    const { snapshot } = await loadTargetSnapshot({ projectPath, sessionId, snapshotPath });
+  async ({ projectPath, sessionId, snapshotPath, standard, packageDelaysPs }) => {
+    const { snapshot: rawSnap } = await loadTargetSnapshot({ projectPath, sessionId, snapshotPath });
+    const snapshot = packageDelaysPs
+      ? { ...rawSnap, packageDelaysPs: { ...(rawSnap.packageDelaysPs ?? {}), ...packageDelaysPs } }
+      : rawSnap;
     const report = auditDdrPcb(snapshot, { standard: standard as DdrStandard });
     return {
       content: [

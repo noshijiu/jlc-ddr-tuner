@@ -223,3 +223,37 @@ test('T-branch topology detection and asymmetric arm balancing', () => {
   const a0After = after.netAnalyses.find((n) => n.classification.net === 'DDR_A0')!;
   assert.ok(a0After.tBranchArmSkewPs < 5, `Expected balanced T-branch arm skew < 5ps, got ${a0After.tBranchArmSkewPs}`);
 });
+
+test('IC package pin delay (IBIS/datasheet) compensation & custom rule profile override', () => {
+  const board = createSyntheticFlyByBoard();
+  // Inject a +28 ps SoC package pin delay on U1.A1 (DDR_DQS0_P) & U1.A2 (DDR_DQS0_N),
+  // simulating real BGA die-to-ball length skew!
+  board.packageDelaysPs = {
+    'U1.A1': 28.0,
+    'U1.A2': 28.0,
+    'U1.B1': 4.0, // DDR_DQ0 has a very short die bondwire -> needs extra PCB serpentine!
+  };
+
+  const before = auditDdrPcb(board, {
+    standard: 'DDR3-1600',
+    profileOverrides: { maxIntraByteSkewPs: 12 },
+  });
+  const dq0Before = before.netAnalyses.find((n) => n.classification.net === 'DDR_DQ0')!;
+  const dqspBefore = before.netAnalyses.find((n) => n.classification.net === 'DDR_DQS0_P')!;
+  assert.equal(dqspBefore.packageDelayPs, 28);
+  assert.equal(dq0Before.packageDelayPs, 4);
+
+  const plan = planDdrTuning(board, {
+    standard: 'DDR3-1600',
+    profileOverrides: { maxIntraByteSkewPs: 12 },
+  });
+  const tuned = applyTuningPlanToSnapshot(board, plan);
+  const after = auditDdrPcb(tuned, {
+    standard: 'DDR3-1600',
+    profileOverrides: { maxIntraByteSkewPs: 12 },
+  });
+  assert.ok(
+    after.summary.worstIntraByteSkewPs <= 4,
+    `Expected pin-delay-compensated intra-byte skew <= 4ps, got ${after.summary.worstIntraByteSkewPs}`,
+  );
+});

@@ -8,6 +8,7 @@ import {
   generateHtmlReport,
   listDdrRuleProfiles,
   planDdrTuning,
+  type DdrRuleProfile,
   type DdrStandard,
   type PcbSnapshot,
 } from '@jlc-ddr-tuner/core';
@@ -67,13 +68,13 @@ jlc-ddr-tuner (嘉立创EDA DDR 布线调优助手 CLI) v1.0.0
   ddr-tuner profiles
       列出内置 DDR3/DDR4 规范规则模板
 
-  ddr-tuner audit <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--session <id>] [--json out.json] [--html out.html]
-      执行全维度 DDR 合规核查（飞行时间、差分/字节组/CA 偏斜、Fly-by/T 型拓扑、3W/4W 串扰、跨分割与端接）
+  ddr-tuner audit <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--rules rules.json] [--pin-delays delays.json] [--session <id>] [--json out.json] [--html out.html]
+      执行全维度 DDR 合规核查（飞行时间 + 芯片封装 Pin Delay、差分/字节组/CA 偏斜、Fly-by/T 型拓扑、3W/4W 串扰、跨分割与端接）
 
-  ddr-tuner tune <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--session <id>] [--apply] [--no-sync-rules] [--html report.html] [--json out.json]
+  ddr-tuner tune <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--rules rules.json] [--pin-delays delays.json] [--session <id>] [--apply] [--no-sync-rules] [--html report.html] [--json out.json]
       生成无 DRC 冲突的 45° 倒角蛇形绕线方案；添加 --apply 事务性写回嘉立创EDA 并执行 DRC 复核与前后闭环对比
 
-  ddr-tuner ci-check <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--min-score 80]
+  ddr-tuner ci-check <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--rules rules.json] [--pin-delays delays.json] [--min-score 80]
       CI/CD 质量门禁检查（通过返回退出码 0，失败返回 1）
 
   ddr-tuner benchmark-gen [--out benchmarks]
@@ -156,10 +157,24 @@ async function main(): Promise<void> {
 
   const standard = (typeof flags.standard === 'string' ? flags.standard : 'DDR3-1600') as DdrStandard;
   const sessionId = typeof flags.session === 'string' ? flags.session : undefined;
+  const profileOverrides: Partial<DdrRuleProfile> | undefined =
+    typeof flags.rules === 'string'
+      ? (JSON.parse(fs.readFileSync(path.resolve(flags.rules), 'utf8')) as Partial<DdrRuleProfile>)
+      : undefined;
+  const pinDelaysOverride: Record<string, number> | undefined =
+    typeof flags['pin-delays'] === 'string'
+      ? (JSON.parse(fs.readFileSync(path.resolve(flags['pin-delays']), 'utf8')) as Record<string, number>)
+      : undefined;
+
+  const mergePinDelays = (snap: PcbSnapshot): PcbSnapshot =>
+    pinDelaysOverride
+      ? { ...snap, packageDelaysPs: { ...(snap.packageDelaysPs ?? {}), ...pinDelaysOverride } }
+      : snap;
 
   if (command === 'audit' || command === 'ci-check') {
-    const { snapshot } = await resolveSnapshot(positional[0], sessionId);
-    const report = auditDdrPcb(snapshot, { standard });
+    const resolved = await resolveSnapshot(positional[0], sessionId);
+    const snapshot = mergePinDelays(resolved.snapshot);
+    const report = auditDdrPcb(snapshot, { standard, profileOverrides });
     printAuditSummary(report);
 
     if (typeof flags.json === 'string') {
@@ -215,11 +230,12 @@ async function main(): Promise<void> {
     }
 
     try {
-      const beforeAudit = auditDdrPcb(snapshot, { standard });
+      snapshot = mergePinDelays(snapshot);
+      const beforeAudit = auditDdrPcb(snapshot, { standard, profileOverrides });
       console.log('--- 优化前核查 ---');
       printAuditSummary(beforeAudit);
 
-      const plan = planDdrTuning(snapshot, { standard });
+      const plan = planDdrTuning(snapshot, { standard, profileOverrides });
       console.log(
         `调优方案已生成: 目标网络 ${plan.summary.totalNetsTargeted} 条 (完全对齐 ${plan.summary.fullyTunedNets}, 部分 ${plan.summary.partiallyTunedNets}, 受阻 ${plan.summary.blockedNets}), 替换直线 ${plan.summary.totalTracksReplaced} 段, 新增蛇形线段 ${plan.summary.totalSegmentsAdded} 段, 新增总长 ${plan.summary.totalAddedLengthMil} mil`,
       );
@@ -260,7 +276,7 @@ async function main(): Promise<void> {
         }
       }
 
-      const afterAudit = auditDdrPcb(afterSnapshot, { standard });
+      const afterAudit = auditDdrPcb(mergePinDelays(afterSnapshot), { standard, profileOverrides });
       const comparison = compareAuditReports(beforeAudit, afterAudit);
 
       console.log('--- 优化后闭环核查 ---');

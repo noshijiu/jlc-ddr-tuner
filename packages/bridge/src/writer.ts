@@ -113,6 +113,9 @@ try {
   throw err;
 }
 
+// Rebuild copper pours so inner/outer plane clearances reflect updated serpentine tracks
+await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {});
+
 let saved = false;
 if (saveDoc) {
   saved = Boolean(await eda.pcb_Document.save());

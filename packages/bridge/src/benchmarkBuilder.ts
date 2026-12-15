@@ -82,10 +82,10 @@ export function buildDdr3FlyBySpec(): BenchmarkSpec {
     { comp: 'U1', pin: 'A1', net: 'DDR3_DQS0_P', layer: 1, x: 520, y: dqsY, size: 12 },
     { comp: 'U2', pin: 'F3', net: 'DDR3_DQS0_P', layer: 1, x: 1900, y: dqsY, size: 12 },
     { comp: 'U1', pin: 'A2', net: 'DDR3_DQS0_N', layer: 1, x: 520, y: dqsY + 24, size: 12 },
-    { comp: 'U2', pin: 'G3', net: 'DDR3_DQS0_N', layer: 1, x: 1780, y: dqsY + 24, size: 12 },
+    { comp: 'U2', pin: 'G3', net: 'DDR3_DQS0_N', layer: 1, x: 1820, y: dqsY + 24, size: 12 },
   );
   addSeg('DDR3_DQS0_P', 1, 520, dqsY, 1900, dqsY, 7);
-  addSeg('DDR3_DQS0_N', 1, 520, dqsY + 24, 1780, dqsY + 24, 7);
+  addSeg('DDR3_DQS0_N', 1, 520, dqsY + 24, 1820, dqsY + 24, 7);
 
   // DQ0..DQ5 & DM0 spaced cleanly by 120 mil so serpentines have generous clearance,
   // with varying lengths shorter than DQS0 (1020..1240 mil -> 20..55 ps skew!)
@@ -125,7 +125,7 @@ export function buildDdr3FlyBySpec(): BenchmarkSpec {
 
     { comp: 'U1', pin: 'C2', net: 'DDR3_CLK_N', layer: 1, x: 520, y: clkY + 24, size: 12 },
     { comp: 'U2', pin: 'K7', net: 'DDR3_CLK_N', layer: 1, x: 1850, y: clkY + 24, size: 12 },
-    { comp: 'U3', pin: 'K7', net: 'DDR3_CLK_N', layer: 1, x: 2800, y: clkY + 24, size: 12 },
+    { comp: 'U3', pin: 'K7', net: 'DDR3_CLK_N', layer: 1, x: 2830, y: clkY + 24, size: 12 },
     { comp: 'R2', pin: '1', net: 'DDR3_CLK_N', layer: 1, x: 3120, y: clkY + 24, size: 12 },
     { comp: 'R2', pin: '2', net: 'DDR_VTT', layer: 1, x: 3200, y: clkY + 24, size: 12 },
   );
@@ -134,8 +134,8 @@ export function buildDdr3FlyBySpec(): BenchmarkSpec {
   addSeg('DDR3_CLK_P', 1, 2900, clkY, 3120, clkY, 7);
 
   addSeg('DDR3_CLK_N', 1, 520, clkY + 24, 1850, clkY + 24, 7);
-  addSeg('DDR3_CLK_N', 1, 1850, clkY + 24, 2800, clkY + 24, 7);
-  addSeg('DDR3_CLK_N', 1, 2800, clkY + 24, 3120, clkY + 24, 7);
+  addSeg('DDR3_CLK_N', 1, 1850, clkY + 24, 2830, clkY + 24, 7);
+  addSeg('DDR3_CLK_N', 1, 2830, clkY + 24, 3120, clkY + 24, 7);
 
   // Fly-by ADDR & CMD nets:
   const caSpecs: Array<{
@@ -173,13 +173,25 @@ export function buildDdr3FlyBySpec(): BenchmarkSpec {
     }
   }
 
-  // Add GND return reference pads so GND net exists cleanly in the board netlist
+  // Connect all VTT termination resistor pin-2 pads along a clean DDR_VTT power rail (0 ratsnest errors!)
+  addSeg('DDR_VTT', 1, 3200, clkY, 3200, 2260, 15);
+
+  // Add GND & VDDQ return reference pads connected by a clean GND rail + stitching vias (0 unconnected ratsnest!)
   pads.push(
-    { comp: 'U1', pin: 'GND1', net: 'GND', layer: 1, x: 380, y: 380 },
-    { comp: 'U2', pin: 'GND1', net: 'GND', layer: 1, x: 1800, y: 360 },
-    { comp: 'U3', pin: 'GND1', net: 'GND', layer: 1, x: 2850, y: 360 },
-    { comp: 'U1', pin: 'VDDQ1', net: 'VDDQ_1V5', layer: 1, x: 380, y: 440 },
+    { comp: 'U1', pin: 'GND1', net: 'GND', layer: 1, x: 380, y: 300, size: 12 },
+    { comp: 'U2', pin: 'GND1', net: 'GND', layer: 1, x: 1800, y: 300, size: 12 },
+    { comp: 'U3', pin: 'GND1', net: 'GND', layer: 1, x: 2850, y: 300, size: 12 },
+    { comp: 'U1', pin: 'VDDQ1', net: 'VDDQ_1V5', layer: 1, x: 380, y: 400, size: 12 },
   );
+  addSeg('GND', 1, 380, 300, 1800, 300, 12);
+  addSeg('GND', 1, 1800, 300, 2850, 300, 12);
+  vias.push(
+    { net: 'GND', x: 430, y: 300, hole: 12, diameter: 24 },
+    { net: 'GND', x: 1850, y: 300, hole: 12, diameter: 24 },
+    { net: 'GND', x: 2800, y: 300, hole: 12, diameter: 24 },
+    { net: 'VDDQ_1V5', x: 430, y: 400, hole: 12, diameter: 24 },
+  );
+  addSeg('VDDQ_1V5', 1, 380, 400, 430, 400, 12);
 
   return {
     id: 'ddr3-flyby-dual-dram',
@@ -254,7 +266,7 @@ export function buildDdr4P2PX16Spec(): BenchmarkSpec {
     addSeg(item.net, 1, 520, item.y, item.endX, item.y, 8.5);
   }
 
-  // Byte Lane 1: DQS1 on InnerLayer2 (L16 Stripline via staggered fanout vias) while DQ8..DQ11 mix L16 & L1!
+  // Byte Lane 1: DQS1 on InnerLayer2 (L16 Stripline via staggered fanout vias 12/24mil) while DQ8..DQ11 mix L16 & L1!
   const addViaRouted = (net: string, y: number, endX: number, innerLayer: number, pin: string, viaShiftX = 0) => {
     const v1x = 640 + viaShiftX;
     const v2x = endX - 120 - viaShiftX;
@@ -263,8 +275,8 @@ export function buildDdr4P2PX16Spec(): BenchmarkSpec {
       { comp: 'U2', pin, net, layer: 1, x: endX, y, size: 12 },
     );
     vias.push(
-      { net, x: v1x, y, hole: 10, diameter: 20 },
-      { net, x: v2x, y, hole: 10, diameter: 20 },
+      { net, x: v1x, y, hole: 12, diameter: 24 },
+      { net, x: v2x, y, hole: 12, diameter: 24 },
     );
     addSeg(net, 1, 520, y, v1x, y, 8.5);
     addSeg(net, innerLayer, v1x, y, v2x, y, 6);
@@ -272,7 +284,7 @@ export function buildDdr4P2PX16Spec(): BenchmarkSpec {
   };
 
   addViaRouted('DDR4_DQS1_P', 1240, 2120, 16, 'C1', 0);
-  addViaRouted('DDR4_DQS1_N', 1272, 2060, 16, 'C2', 30);
+  addViaRouted('DDR4_DQS1_N', 1276, 2060, 16, 'C2', 40);
   addViaRouted('DDR4_DQ8', 1400, 1920, 16, 'C3', 0);
   // DQ9 stays on Top Layer L1 with the SAME geometric length (1600 mil) as DQS1_P,
   // yet because L1 microstrip is faster than L16 stripline + 2 vias, DQ9 arrives ~35ps EARLY!
@@ -308,9 +320,16 @@ export function buildDdr4P2PX16Spec(): BenchmarkSpec {
   }
 
   pads.push(
-    { comp: 'U1', pin: 'GND1', net: 'GND', layer: 1, x: 380, y: 360 },
-    { comp: 'U2', pin: 'GND1', net: 'GND', layer: 1, x: 2250, y: 360 },
-    { comp: 'U1', pin: 'VDD1', net: 'VDDQ_1V2', layer: 1, x: 380, y: 420 },
+    { comp: 'U1', pin: 'GND1', net: 'GND', layer: 1, x: 380, y: 290, size: 12 },
+    { comp: 'U2', pin: 'GND1', net: 'GND', layer: 1, x: 2250, y: 290, size: 12 },
+    { comp: 'U1', pin: 'VDD1', net: 'VDDQ_1V2', layer: 1, x: 380, y: 370, size: 12 },
+  );
+  addSeg('GND', 1, 380, 290, 2250, 290, 12);
+  addSeg('VDDQ_1V2', 1, 380, 370, 430, 370, 12);
+  vias.push(
+    { net: 'GND', x: 430, y: 290, hole: 12, diameter: 24 },
+    { net: 'GND', x: 2200, y: 290, hole: 12, diameter: 24 },
+    { net: 'VDDQ_1V2', x: 430, y: 370, hole: 12, diameter: 24 },
   );
 
   return {
@@ -433,18 +452,24 @@ export function buildDdr3TBranchSpec(): BenchmarkSpec {
     addSeg(net, routeLayer, splitX, u3Y, endU3X, u3Y, 7);
   };
 
-  // CLK_P on L1 (splitX=1220), CLK_N on L2 (splitX=1320) — completely separate signal layers!
-  addCleanTBranch('DDR_CLK_P', 1, 1440, 1220, 1000, 1940, 1960, 2180, 'C1');
-  addCleanTBranch('DDR_CLK_N', 2, 1540, 1320, 1100, 1940, 2060, 2180, 'C2');
-  // A0 on L1 (splitX=1500, bridges on L2 at x=1140..1290 under CLK_P's vertical arm at x=1220)
-  addCleanTBranch('DDR_A0', 1, 1680, 1500, 1200, 2020, 2180, 2280, 'D1', [1140, 1290]);
-  // A1 on L2 (splitX=1600, bridges on L1 at x=1240..1390 over CLK_N's vertical arm at x=1320)
-  addCleanTBranch('DDR_A1', 2, 1800, 1600, 1300, 2020, 2280, 2280, 'D2', [1240, 1390]);
+  // CLK_P on L1 (outer span y=1000..2160, splitX=1220), A0 on L1 (inner span y=1160..1920, splitX=1460) -> ZERO crossings!
+  // CLK_N on L2 (outer span y=1080..2260, splitX=1320), A1 on L2 (inner span y=1260..2020, splitX=1560) -> ZERO crossings!
+  addCleanTBranch('DDR_CLK_P', 1, 1440, 1220, 1000, 1940, 2160, 2180, 'C1');
+  addCleanTBranch('DDR_CLK_N', 2, 1540, 1320, 1080, 1940, 2260, 2180, 'C2');
+  addCleanTBranch('DDR_A0', 1, 1660, 1460, 1160, 2020, 1920, 2240, 'D1', [1140, 1280]);
+  addCleanTBranch('DDR_A1', 2, 1780, 1560, 1260, 2020, 2020, 2240, 'D2', [1260, 1390]);
 
   pads.push(
-    { comp: 'U1', pin: 'GND1', net: 'GND', layer: 1, x: 380, y: 360, size: 12 },
-    { comp: 'U2', pin: 'GND1', net: 'GND', layer: 1, x: 2050, y: 360, size: 12 },
-    { comp: 'U3', pin: 'GND1', net: 'GND', layer: 1, x: 2200, y: 2360, size: 12 },
+    { comp: 'U1', pin: 'GND1', net: 'GND', layer: 1, x: 380, y: 290, size: 12 },
+    { comp: 'U2', pin: 'GND1', net: 'GND', layer: 1, x: 2050, y: 290, size: 12 },
+    { comp: 'U3', pin: 'GND1', net: 'GND', layer: 1, x: 2440, y: 2360, size: 12 },
+  );
+  addSeg('GND', 1, 380, 290, 2440, 290, 12);
+  addSeg('GND', 1, 2440, 290, 2440, 2360, 12);
+  vias.push(
+    { net: 'GND', x: 430, y: 290, hole: 12, diameter: 24 },
+    { net: 'GND', x: 2100, y: 290, hole: 12, diameter: 24 },
+    { net: 'GND', x: 2440, y: 2310, hole: 12, diameter: 24 },
   );
 
   return {

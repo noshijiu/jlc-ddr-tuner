@@ -1,0 +1,14 @@
+{
+  "maxDiffIntraPairSkewPs": 4.0,
+  "maxIntraByteSkewPs": 12.0,
+  "maxAddrCmdToClkSkewPs": 25.0,
+  "crosstalkMinSpacingRatio": 3.5,
+  "tuning": {
+    "minClearanceMil": 7.5,
+    "meanderPitchMultiplier": 3.2,
+    "maxAmplitudeMil": 90,
+    "minAmplitudeMil": 14,
+    "chamferRatio": 0.28,
+    "preferredEndMarginMil": 20
+  }
+}
