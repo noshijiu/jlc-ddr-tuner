@@ -1,0 +1,40 @@
+name: CI — Build, Test, Pack .eext & Offline DDR Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & Build all workspaces
+        run: npm run typecheck && npm run build
+
+      - name: Run core physics, topology, audit & serpentine solver tests
+        run: npm run test
+
+      - name: Pack JLCEDA Pro native extension (.eext)
+        run: npm run pack:ext && ls -lh packages/extension/dist/jlc-ddr-tuner.eext
+
+      - name: Verify CLI dry-run tuning & HTML report generation on offline snapshots
+        run: |
+          node packages/cli/dist/index.js profiles
+          node packages/cli/dist/index.js tune benchmarks/ddr3-flyby-dual-dram/ddr3-flyby-dual-dram.snapshot.json --standard DDR3-1600 --html tmp/ci-flyby.html
+          node packages/cli/dist/index.js tune benchmarks/ddr4-p2p-x16-6layer/ddr4-p2p-x16-6layer.snapshot.json --standard DDR4-2400 --pin-delays examples/rk3568-pin-delays.json --rules examples/custom-ddr4-rules.json --html tmp/ci-ddr4.html
+          node packages/cli/dist/index.js tune benchmarks/ddr3-tbranch-dual-dram/ddr3-tbranch-dual-dram.snapshot.json --standard DDR3-1333 --apply --html tmp/ci-tbranch.html
+          node packages/cli/dist/index.js ci-check benchmarks/ddr3-tbranch-dual-dram/ddr3-tbranch-dual-dram.snapshot.tuned.json --standard DDR3-1333 --min-score 95
