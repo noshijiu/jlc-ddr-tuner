@@ -14,6 +14,7 @@ import {
 } from '@jlc-ddr-tuner/core';
 import {
   applyTuningPlanToLivePcb,
+  calibrateJlcDrcRules,
   detectEdaClient,
   EdaCliDriver,
   extractLivePcbSnapshot,
@@ -21,6 +22,7 @@ import {
   getAllBenchmarkSpecs,
   loadSnapshotFromFile,
   saveSnapshotToFile,
+  type JlcProcessTier,
 } from '@jlc-ddr-tuner/bridge';
 
 interface ParsedArgs {
@@ -76,6 +78,9 @@ jlc-ddr-tuner (嘉立创EDA DDR 布线调优助手 CLI) v1.0.0
 
   ddr-tuner ci-check <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--rules rules.json] [--pin-delays delays.json] [--min-score 80]
       CI/CD 质量门禁检查（通过返回退出码 0，失败返回 1）
+
+  ddr-tuner calibrate-drc <project.eprj3> [--tier 4layer-hdi|6layer-hdi|8layer-hdi] [--session <id>]
+      一键将 KiCad/Altium 导入的多层板原生 DRC 规则（过孔孔径/焊盘、线宽、安全间距）校准至嘉立创多层高密工艺，消除默认 2 层板规则误报
 
   ddr-tuner benchmark-gen [--out benchmarks]
       通过嘉立创EDA专业版 CLI 自动生成 3 套真实多叠层 DDR 基准测试板 (.eprj3) 与快照
@@ -312,6 +317,23 @@ async function main(): Promise<void> {
         await driver.closeSession(activeSessionId).catch(() => {});
       }
     }
+    return;
+  }
+
+  if (command === 'calibrate-drc') {
+    const target = positional[0];
+    const sessionId = typeof flags.session === 'string' ? flags.session : undefined;
+    const tier = (typeof flags.tier === 'string' ? flags.tier : '6layer-hdi') as JlcProcessTier;
+    const res = await calibrateJlcDrcRules({
+      projectPath: target,
+      sessionId,
+      tier,
+      headless: flags.visible ? false : true,
+    });
+    console.log(
+      `✓ 嘉立创 ${res.tier} 工艺 DRC 规则校准完成: 原生 DRC 违规 ${res.beforeDrcCount} → ${res.afterDrcCount} (saved=${res.saved})`,
+    );
+    console.log('  生效下限 (mm):', JSON.stringify(res.appliedLimitsMm));
     return;
   }
 

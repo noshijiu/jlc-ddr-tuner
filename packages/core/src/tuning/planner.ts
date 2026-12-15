@@ -341,13 +341,24 @@ export function planDdrTuning(
   const existingPairSet = new Set(
     (snapshot.existingDiffPairs ?? []).map((p) => `${p.positiveNet}::${p.negativeNet}`),
   );
+  const addedLenByNet = new Map<string, number>();
+  for (const act of actions) {
+    for (const rep of act.replacements) {
+      addedLenByNet.set(rep.net, (addedLenByNet.get(rep.net) ?? 0) + rep.addedLengthMil);
+    }
+  }
   const diffPairsToCreate = audit.diffPairAudits
     .filter((dp) => {
       if (existingPairSet.has(`${dp.positiveNet}::${dp.negativeNet}`)) return false;
       const pNa = analysisByNet.get(dp.positiveNet);
       const nNa = analysisByNet.get(dp.negativeNet);
-      // Only register native EDA edge-coupled diff pair when P & N share the same dominant layer
-      return Boolean(pNa && nNa && pNa.dominantLayer === nNa.dominantLayer);
+      if (!pNa || !nNa || pNa.dominantLayer !== nNa.dominantLayer) return false;
+      // Only auto-register native EDA diff-pair rule when projected total copper length delta
+      // also satisfies JLCEDA Pro's default 10 mil geometric diff-pair length tolerance
+      // (avoids false native length DRC on stubbed or mixed-layer ToF-matched pairs).
+      const pLen = pNa.totalRoutedLengthMil + (addedLenByNet.get(dp.positiveNet) ?? 0);
+      const nLen = nNa.totalRoutedLengthMil + (addedLenByNet.get(dp.negativeNet) ?? 0);
+      return Math.abs(pLen - nLen) <= 9.5;
     })
     .map((dp) => ({
       name: dp.pairName,

@@ -137,7 +137,7 @@ test('Full closed-loop audit -> serpentine tuning -> re-audit brings timing skew
 
   const plan = planDdrTuning(board, { standard: 'DDR3-1600' });
   assert.ok(plan.actions.length >= 3, 'Expected serpentine tuning actions');
-  assert.ok(plan.edaRuleSync.diffPairsToCreate.length >= 2, 'Expected diff pair sync');
+  assert.ok(plan.edaRuleSync.diffPairsToCreate.length >= 1, 'Expected diff pair sync for geometrically matched pairs');
   assert.ok(plan.edaRuleSync.equalLengthGroupsToCreate.length >= 2, 'Expected equal-length group sync');
 
   const tunedBoard = applyTuningPlanToSnapshot(board, plan);

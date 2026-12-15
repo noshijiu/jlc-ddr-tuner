@@ -216,8 +216,23 @@ try {
   throw err;
 }
 
-// Rebuild copper pours so inner/outer plane clearances reflect updated serpentine tracks
-await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {});
+// Rebuild copper pours: full rebuild when a board outline (layer 11) exists;
+// on outline-less boards, selectively rebuild only touched inner copper layers to preserve outer pre-filled pours!
+const outlinePrims = await eda.pcb_PrimitivePolyline.getAll(11).catch(() => []);
+const outlineLines = await eda.pcb_PrimitiveLine.getAll(11).catch(() => []);
+if ((outlinePrims && outlinePrims.length > 0) || (outlineLines && outlineLines.length > 0)) {
+  await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {});
+} else if (typeof eda.pcb_PrimitivePour.rebuildCopperRegionsByLayer === 'function') {
+  const touchedInnerLayers = new Set();
+  for (const action of plan.actions || []) {
+    for (const rep of action.replacements || []) {
+      if (rep.layer >= 15) touchedInnerLayers.add(rep.layer);
+    }
+  }
+  for (const layerId of touchedInnerLayers) {
+    await eda.pcb_PrimitivePour.rebuildCopperRegionsByLayer(layerId).catch(() => {});
+  }
+}
 
 let saved = false;
 if (saveDoc) {

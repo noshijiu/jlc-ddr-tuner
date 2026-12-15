@@ -537,7 +537,21 @@ async function handleApply(): Promise<void> {
       groupId = null;
     }
 
-    await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {});
+    const outlinePrims = await eda.pcb_PrimitivePolyline.getAll(11).catch(() => []);
+    const outlineLines = await eda.pcb_PrimitiveLine.getAll(11).catch(() => []);
+    if ((outlinePrims && outlinePrims.length > 0) || (outlineLines && outlineLines.length > 0)) {
+      await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {});
+    } else if (typeof eda.pcb_PrimitivePour.rebuildCopperRegionsByLayer === 'function') {
+      const touchedInnerLayers = new Set<number>();
+      for (const act of state.plan.actions) {
+        for (const rep of act.replacements) {
+          if (rep.layer >= 15) touchedInnerLayers.add(rep.layer);
+        }
+      }
+      for (const layerId of touchedInnerLayers) {
+        await eda.pcb_PrimitivePour.rebuildCopperRegionsByLayer(layerId).catch(() => {});
+      }
+    }
 
     const afterSnap = await extractCurrentPcbSnapshot();
     const afterAudit = auditDdrPcb(afterSnap, { standard: getSelectedStandard() });

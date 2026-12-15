@@ -2178,7 +2178,7 @@
   };
 
   // ../core/dist/tuning/serpentine.js
-  function generateChamferedSerpentinePoints(start, end, meanderCount, amplitude, halfPitch, chamferRatio, mode, leadInMargin) {
+  function generateChamferedSerpentinePoints(start, end, meanderCount, amplitude, halfPitch, chamferRatio, mode, leadInMargin, offsetFraction = 0.5) {
     const dx = end.x - start.x;
     const dy = end.y - start.y;
     const segLen = Math.hypot(dx, dy);
@@ -2192,7 +2192,9 @@
     });
     const c = Math.min(amplitude * chamferRatio, halfPitch * 0.22, amplitude * 0.42);
     const spanUsed = meanderCount * halfPitch;
-    const startU = Math.max(leadInMargin, (segLen - spanUsed) / 2);
+    const slack = Math.max(0, segLen - 2 * leadInMargin - spanUsed);
+    const clampedOffset = Math.max(0, Math.min(1, offsetFraction));
+    const startU = leadInMargin + slack * clampedOffset;
     const pts = [toWorld(0, 0)];
     if (startU > 0.5) {
       pts.push(toWorld(startU, 0));
@@ -2302,67 +2304,79 @@
         continue;
       for (const mode of modes) {
         for (let n = 1; n <= maxBumps; n++) {
-          const halfPitch = Math.min(minHalfPitch * 1.8, usableLen / n);
-          if (halfPitch < minHalfPitch * 0.99)
-            continue;
-          const kFactor = 2 - 4 * tuning.chamferRatio * (2 - Math.SQRT2);
-          const exactAmp = options.targetAddedLengthMil / (n * Math.max(0.8, kFactor));
-          const ampCandidates = [];
-          if (exactAmp >= tier.minAmpMil && exactAmp <= tuning.maxAmplitudeMil) {
-            ampCandidates.push(exactAmp);
-          }
-          if (exactAmp > tuning.maxAmplitudeMil) {
-            ampCandidates.push(tuning.maxAmplitudeMil);
-          }
-          for (const scale of [0.85, 0.7, 0.55, 0.4, 0.25]) {
-            const a = Math.min(exactAmp, tuning.maxAmplitudeMil) * scale;
-            if (a >= tier.minAmpMil)
-              ampCandidates.push(a);
-          }
-          if (ampCandidates.length === 0 && exactAmp >= tier.minAmpMil * 0.75) {
-            ampCandidates.push(tier.minAmpMil);
-          }
-          for (const rawAmp of ampCandidates) {
-            let amp = rawAmp;
-            let gen = generateChamferedSerpentinePoints(track.start, track.end, n, amp, halfPitch, tuning.chamferRatio, mode, leadMargin);
-            if (rawAmp === exactAmp && gen.addedLengthMil > 0.1) {
-              for (let it = 0; it < 3; it++) {
-                const err = options.targetAddedLengthMil - gen.addedLengthMil;
-                if (Math.abs(err) < 0.25)
-                  break;
-                amp = Math.max(tier.minAmpMil, Math.min(tuning.maxAmplitudeMil, amp + err / (n * Math.max(0.8, kFactor))));
-                gen = generateChamferedSerpentinePoints(track.start, track.end, n, amp, halfPitch, tuning.chamferRatio, mode, leadMargin);
+          const widePitch = Math.min(minHalfPitch * 1.6, usableLen / n);
+          const pitchCandidates = widePitch > minHalfPitch * 1.15 ? [widePitch, minHalfPitch] : [widePitch];
+          for (const halfPitch of pitchCandidates) {
+            if (halfPitch < minHalfPitch * 0.99)
+              continue;
+            const slack = Math.max(0, usableLen - n * halfPitch);
+            const offsetCandidates = slack > 18 ? [0.5, 0.08, 0.92, 0.28, 0.72] : slack > 6 ? [0.5, 0.05, 0.95] : [0.5];
+            const kFactor = 2 - 4 * tuning.chamferRatio * (2 - Math.SQRT2);
+            const exactAmp = options.targetAddedLengthMil / (n * Math.max(0.8, kFactor));
+            const ampCandidates = [];
+            if (exactAmp >= tier.minAmpMil && exactAmp <= tuning.maxAmplitudeMil) {
+              ampCandidates.push(exactAmp);
+            }
+            if (exactAmp > tuning.maxAmplitudeMil) {
+              ampCandidates.push(tuning.maxAmplitudeMil);
+            }
+            for (const scale of [0.85, 0.7, 0.55, 0.4, 0.25]) {
+              const a = Math.min(exactAmp, tuning.maxAmplitudeMil) * scale;
+              if (a >= tier.minAmpMil)
+                ampCandidates.push(a);
+            }
+            if (ampCandidates.length === 0 && exactAmp >= tier.minAmpMil * 0.75) {
+              ampCandidates.push(tier.minAmpMil);
+            }
+            for (const rawAmp of ampCandidates) {
+              for (const offsetFrac of offsetCandidates) {
+                let amp = rawAmp;
+                let gen = generateChamferedSerpentinePoints(track.start, track.end, n, amp, halfPitch, tuning.chamferRatio, mode, leadMargin, offsetFrac);
+                if (rawAmp === exactAmp && gen.addedLengthMil > 0.1) {
+                  for (let it = 0; it < 3; it++) {
+                    const err = options.targetAddedLengthMil - gen.addedLengthMil;
+                    if (Math.abs(err) < 0.25)
+                      break;
+                    amp = Math.max(tier.minAmpMil, Math.min(tuning.maxAmplitudeMil, amp + err / (n * Math.max(0.8, kFactor))));
+                    gen = generateChamferedSerpentinePoints(track.start, track.end, n, amp, halfPitch, tuning.chamferRatio, mode, leadMargin, offsetFrac);
+                  }
+                }
+                if (gen.addedLengthMil < 2)
+                  continue;
+                if (gen.addedLengthMil > options.targetAddedLengthMil + 4)
+                  continue;
+                const segments = [];
+                for (let i = 0; i < gen.points.length - 1; i++) {
+                  segments.push({ start: gen.points[i], end: gen.points[i + 1] });
+                }
+                const clear = obstacleMap.isPolylineClear(track.net, track.layer, segments, lineW, tier.clearanceMil, track.id, { start: track.start, end: track.end });
+                if (!clear)
+                  continue;
+                const deficit = Math.abs(options.targetAddedLengthMil - gen.addedLengthMil);
+                const modeBonus = mode === "symmetric" ? 0 : 1.5;
+                const offsetPenalty = Math.abs(offsetFrac - 0.5) * 0.6;
+                const aspectPenalty = amp / Math.max(halfPitch, 1) > 2.2 ? 3 : 0;
+                const compactPenalty = n * 0.08;
+                const candidateScore = deficit + modeBonus + offsetPenalty + aspectPenalty + compactPenalty;
+                if (!best || candidateScore < best.score) {
+                  best = {
+                    mode,
+                    meanderCount: n,
+                    amplitude: amp,
+                    halfPitch,
+                    points: gen.points,
+                    totalLengthMil: gen.totalLengthMil,
+                    addedLengthMil: gen.addedLengthMil,
+                    score: candidateScore
+                  };
+                }
+                break;
+              }
+              if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === "symmetric") {
+                break;
               }
             }
-            if (gen.addedLengthMil < 2)
-              continue;
-            if (gen.addedLengthMil > options.targetAddedLengthMil + 4)
-              continue;
-            const segments = [];
-            for (let i = 0; i < gen.points.length - 1; i++) {
-              segments.push({ start: gen.points[i], end: gen.points[i + 1] });
-            }
-            const clear = obstacleMap.isPolylineClear(track.net, track.layer, segments, lineW, tier.clearanceMil, track.id, { start: track.start, end: track.end });
-            if (!clear)
-              continue;
-            const deficit = Math.abs(options.targetAddedLengthMil - gen.addedLengthMil);
-            const modeBonus = mode === "symmetric" ? 0 : 1.5;
-            const aspectPenalty = amp / Math.max(halfPitch, 1) > 2.2 ? 3 : 0;
-            const compactPenalty = n * 0.08;
-            const candidateScore = deficit + modeBonus + aspectPenalty + compactPenalty;
-            if (!best || candidateScore < best.score) {
-              best = {
-                mode,
-                meanderCount: n,
-                amplitude: amp,
-                halfPitch,
-                points: gen.points,
-                totalLengthMil: gen.totalLengthMil,
-                addedLengthMil: gen.addedLengthMil,
-                score: candidateScore
-              };
-            }
-            if (deficit < 0.8 && mode === "symmetric") {
+            if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === "symmetric") {
               break;
             }
           }
@@ -2625,12 +2639,22 @@
       }
     }
     const existingPairSet = new Set((snapshot.existingDiffPairs ?? []).map((p) => `${p.positiveNet}::${p.negativeNet}`));
+    const addedLenByNet = /* @__PURE__ */ new Map();
+    for (const act of actions) {
+      for (const rep of act.replacements) {
+        addedLenByNet.set(rep.net, (addedLenByNet.get(rep.net) ?? 0) + rep.addedLengthMil);
+      }
+    }
     const diffPairsToCreate = audit.diffPairAudits.filter((dp) => {
       if (existingPairSet.has(`${dp.positiveNet}::${dp.negativeNet}`))
         return false;
       const pNa = analysisByNet.get(dp.positiveNet);
       const nNa = analysisByNet.get(dp.negativeNet);
-      return Boolean(pNa && nNa && pNa.dominantLayer === nNa.dominantLayer);
+      if (!pNa || !nNa || pNa.dominantLayer !== nNa.dominantLayer)
+        return false;
+      const pLen = pNa.totalRoutedLengthMil + (addedLenByNet.get(dp.positiveNet) ?? 0);
+      const nLen = nNa.totalRoutedLengthMil + (addedLenByNet.get(dp.negativeNet) ?? 0);
+      return Math.abs(pLen - nLen) <= 9.5;
     }).map((dp) => ({
       name: dp.pairName,
       positiveNet: dp.positiveNet,
@@ -3619,8 +3643,23 @@ function showPcb(mode, btn) {
         await eda.pcb_Document.commitCommandGroup(groupId);
         groupId = null;
       }
-      await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {
-      });
+      const outlinePrims = await eda.pcb_PrimitivePolyline.getAll(11).catch(() => []);
+      const outlineLines = await eda.pcb_PrimitiveLine.getAll(11).catch(() => []);
+      if (outlinePrims && outlinePrims.length > 0 || outlineLines && outlineLines.length > 0) {
+        await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {
+        });
+      } else if (typeof eda.pcb_PrimitivePour.rebuildCopperRegionsByLayer === "function") {
+        const touchedInnerLayers = /* @__PURE__ */ new Set();
+        for (const act of state.plan.actions) {
+          for (const rep of act.replacements) {
+            if (rep.layer >= 15) touchedInnerLayers.add(rep.layer);
+          }
+        }
+        for (const layerId of touchedInnerLayers) {
+          await eda.pcb_PrimitivePour.rebuildCopperRegionsByLayer(layerId).catch(() => {
+          });
+        }
+      }
       const afterSnap = await extractCurrentPcbSnapshot();
       const afterAudit = auditDdrPcb(afterSnap, { standard: getSelectedStandard() });
       state.afterSnapshot = afterSnap;

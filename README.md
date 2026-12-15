@@ -74,16 +74,17 @@ DDR3 / DDR4 接口频率高、时序窗口极窄，传统人工拉蛇形线或�
 
 | 开源主板来源 | 主控 / 叠层 / 图元规模 | DDR 网络识别率 | 自动蛇形调优与实机闭环表现 |
 | :--- | :--- | :---: | :--- |
-| [**`pinguz97/Zynq-SoM`**](https://github.com/pinguz97/Zynq-SoM) | Xilinx Zynq-7020 · **8 层 DDR3L**<br>7,260 走线 / 941 过孔 / 1,770 焊盘 | **49 / 49 (100%)**<br>含 24 路串联电阻 XNET | **实机写回 + 冷重开复检**：校准嘉立创 8 层工艺规则后，写入 **678 段 45° 倒角蛇形线**（+1,551.2 mil）与 3 组等长组；**原生 DRC `0 → 0`**，**0 断线**，**Diff Skew `3.50 → 0.43 ps` (-87.7%)**，**Byte Skew `18.26 → 14.66 ps`（PASS）** |
-| [**`Stanlazy/7z010_ddr`**](https://github.com/Stanlazy/7z010_ddr) | Xilinx Zynq-7010 · **4 层 DDR3**<br>2,035 走线 / 164 过孔 / 628 焊盘 | **49 / 49 (100%)**<br>含 `nRAS/nCAS/nWE/nCS` | 区分 `NO_POURS(7)` 禁铺铜区与 `NO_WIRES(5)` 禁布线区，自动写入 +845.2 mil / 243 段，**Byte Skew `31.86 → 25.15 ps`**，**Diff Skew 稳守 `4.20 ps`** |
-| [**`JulianVolodia/voltastream0-kicad`**](https://github.com/JulianVolodia/voltastream0-kicad) | NXP i.MX6ULL · **4 层 DDR3**<br>5,199 走线 / 424 过孔 / 779 焊盘 | **54 / 54 (100%)**<br>含 `DRAM_SDQS/SDCLK/DATA` | 层次化原理图路径全解析 + 差分对原子回滚防退化，自动写入 +526.6 mil / 149 段，**Diff Skew `4.71 → 1.38 ps` (-70.7%)** |
+| [**`pinguz97/Zynq-SoM`**](https://github.com/pinguz97/Zynq-SoM) | Xilinx Zynq-7020 · **8 层 DDR3L**<br>7,260 走线 / 941 过孔 / 1,770 焊盘 | **49 / 49 (100%)**<br>含 24 路串联电阻 XNET | **实机写回 + 冷重开复检**：经 `calibrate-drc` 校准 8 层工艺后，写入 **640 段 45° 倒角蛇形线**（15/18 网，+1,591.2 mil）与 3 组等长组；**原生 DRC `0 → 0`**，**0 断线**，**Diff Skew `3.50 → 0.43 ps` (-87.7%)**，**Byte Skew `18.26 → 14.66 ps`（PASS）** |
+| [**`Stanlazy/7z010_ddr`**](https://github.com/Stanlazy/7z010_ddr) | Xilinx Zynq-7010 · **4 层 DDR3**<br>2,035 走线 / 164 过孔 / 628 焊盘 | **49 / 49 (100%)**<br>含 `nRAS/nCAS/nWE/nCS` | **实机写回 + 冷重开复检**：沿线多窗口滑动避障写入 **422 段蛇形线**（19 段直线，+1,278.9 mil）+ `1 差分对 / 3 等长组`；**原生 DRC `28 → 28`（+0 新增违规！）**，**0 断线**，**Diff Skew `4.20 → 2.52 ps` (-40%)**，**Byte Skew `31.86 → 25.15 ps`** |
+| [**`JulianVolodia/voltastream0-kicad`**](https://github.com/JulianVolodia/voltastream0-kicad) | NXP i.MX6ULL · **4 层 DDR3**<br>5,199 走线 / 424 过孔 / 779 焊盘 | **54 / 54 (100%)**<br>含 `DRAM_SDQS/SDCLK/DATA` | **实机写回 + 冷重开复检**：校准 4 层工艺后写入 **198 段蛇形线**（15 段直线，+839.4 mil）；**间距/物理原生 DRC `1 → 1`（+0 新增间距违规）**，**0 断线**，**Diff Skew `4.71 → 1.38 ps` (-70.7%)** |
 
 通过上述 3 套真实主板实战打磨，核心引擎与桥接层已原生具备以下生产级特性：
 - **跨厂商/层次化网络识别**：自动剥离 `/Sheet/` 层次前缀、归一化 KiCad 上划线 `~{RAS}`、识别 `nRAS/nCS`、NXP `DRAM_SDQS*/DATA*`、Xilinx `DDR_CK_E`，并依 JEDEC 规范排除异步 `RESET#` 不参与同步时钟等长约束。
 - **串联端接电阻 XNET 自动跨接**：自动探测 2-pin 串联阻尼电阻（如 `U2 → DDR_A0 → R53 → DDR_A0_T → U1`），合并全链路飞行时间并在不破坏网络名的前提下支持任意半段蛇形绕线。
 - **8 层嘉立创叠层回退与区域规则精准区分**：补齐 4L/6L/8L 嘉立创标准叠层模型；精准区分 `EPCB_PrimitiveRegionRuleType.NO_WIRES(5)` 与 `NO_POURS(7)`/`NO_INNER_ELECTRICAL_LAYERS(8)`。
 - **差分对原子抬升回滚 & BGA 引出段零误杀**：差分对单侧受阻时自动回滚抬升、退化为纯对内去偏斜，绝不恶化差分 Skew；原始 BGA 逃逸直线段免受既有间距误拒。
-- **共线相邻线段无缝融合写回**：写回时自动合并同网络同层同宽的共线相邻线段，彻底规避嘉立创EDA底层共线合并丢段问题，确保冷重开 100% 不断线。
+- **共线相邻线段无缝融合 & 按层精准覆铜重建**：写回时自动合并同网络同层同宽的共线相邻线段，彻底规避嘉立创EDA底层共线合并丢段；按板框有无智能切换全板/按层覆铜重建，确保冷重开 100% 不断线、不误伤外层铜皮。
+- **一键嘉立创多层板 DRC 工艺校准 (`ddr-tuner calibrate-drc`)**：针对 KiCad/Altium 导入后继承 2 层板粗规则导致上万条误报的痛点，一键将过孔孔径/焊盘、线宽与安全间距矩阵校准至嘉立创 4/6/8 层 HDI 工艺。
 
 ---
 
@@ -120,6 +121,9 @@ npm run ddr-tuner -- tune <project.eprj3> --standard DDR3-1600 --apply --html cl
 
 # CI/CD 质量门禁（评分达标且原生 DRC = 0 返回退出码 0）
 npm run ddr-tuner -- ci-check <project.eprj3> --standard DDR3-1333 --min-score 95
+
+# 一键将 KiCad/Altium 导入的多层板校准至嘉立创 4/6/8 层高密工艺规则（消除默认粗规则误报）
+npm run ddr-tuner -- calibrate-drc <project.eprj3> --tier 8layer-hdi
 
 # 一键生成全部 3 套真实多叠层 DDR 基准测试板 (.eprj3)
 npm run ddr-tuner -- benchmark-gen --out benchmarks

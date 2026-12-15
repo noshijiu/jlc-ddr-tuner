@@ -48,6 +48,7 @@ export function generateChamferedSerpentinePoints(
   chamferRatio: number,
   mode: MeanderMode,
   leadInMargin: number,
+  offsetFraction = 0.5,
 ): { points: Point2D[]; totalLengthMil: number; addedLengthMil: number } {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
@@ -65,7 +66,9 @@ export function generateChamferedSerpentinePoints(
 
   const c = Math.min(amplitude * chamferRatio, halfPitch * 0.22, amplitude * 0.42);
   const spanUsed = meanderCount * halfPitch;
-  const startU = Math.max(leadInMargin, (segLen - spanUsed) / 2);
+  const slack = Math.max(0, segLen - 2 * leadInMargin - spanUsed);
+  const clampedOffset = Math.max(0, Math.min(1, offsetFraction));
+  const startU = leadInMargin + slack * clampedOffset;
 
   const pts: Point2D[] = [toWorld(0, 0)];
   if (startU > 0.5) {
@@ -220,55 +223,50 @@ export function solveSerpentineForTrack(
     for (const mode of modes) {
       // Try bump counts from smallest feasible up to maxBumps
       for (let n = 1; n <= maxBumps; n++) {
-        // Spread bumps cleanly across usableLen, keeping halfPitch between minHalfPitch and 1.8*minHalfPitch
-        const halfPitch = Math.min(minHalfPitch * 1.8, usableLen / n);
-        if (halfPitch < minHalfPitch * 0.99) continue;
+        // Test both relaxed pitch and compact pitch so small meanders can squeeze between vias/obstacles
+        const widePitch = Math.min(minHalfPitch * 1.6, usableLen / n);
+        const pitchCandidates =
+          widePitch > minHalfPitch * 1.15 ? [widePitch, minHalfPitch] : [widePitch];
 
-        // Analytical initial guess for amplitude A:
-        // added ≈ n * (2*A - 4*c*(2 - sqrt(2))) with c ≈ chamferRatio*A => added ≈ n * A * (2 - 4*r*(2 - sqrt(2)))
-        const kFactor = 2 - 4 * tuning.chamferRatio * (2 - Math.SQRT2);
-        const exactAmp = options.targetAddedLengthMil / (n * Math.max(0.8, kFactor));
+        for (const halfPitch of pitchCandidates) {
+          if (halfPitch < minHalfPitch * 0.99) continue;
 
-        // Test exact amplitude (if within bounds) and clamped amplitudes down to tier.minAmpMil
-        const ampCandidates: number[] = [];
-        if (exactAmp >= tier.minAmpMil && exactAmp <= tuning.maxAmplitudeMil) {
-          ampCandidates.push(exactAmp);
-        }
-        if (exactAmp > tuning.maxAmplitudeMil) {
-          ampCandidates.push(tuning.maxAmplitudeMil);
-        }
-        // Fallback smaller amplitudes in case obstacles constrain full height
-        for (const scale of [0.85, 0.7, 0.55, 0.4, 0.25]) {
-          const a = Math.min(exactAmp, tuning.maxAmplitudeMil) * scale;
-          if (a >= tier.minAmpMil) ampCandidates.push(a);
-        }
-        if (ampCandidates.length === 0 && exactAmp >= tier.minAmpMil * 0.75) {
-          ampCandidates.push(tier.minAmpMil);
-        }
+          // Compute longitudinal sliding-window offsets when there is slack along the straight segment
+          const slack = Math.max(0, usableLen - n * halfPitch);
+          const offsetCandidates =
+            slack > 18
+              ? [0.5, 0.08, 0.92, 0.28, 0.72]
+              : slack > 6
+                ? [0.5, 0.05, 0.95]
+                : [0.5];
 
-        for (const rawAmp of ampCandidates) {
-          // Refine amplitude with 3 Newton/secant iterations so geometric addedLength matches target within <0.2 mil
-          let amp = rawAmp;
-          let gen = generateChamferedSerpentinePoints(
-            track.start,
-            track.end,
-            n,
-            amp,
-            halfPitch,
-            tuning.chamferRatio,
-            mode,
-            leadMargin,
-          );
+          // Analytical initial guess for amplitude A:
+          // added ≈ n * (2*A - 4*c*(2 - sqrt(2))) with c ≈ chamferRatio*A => added ≈ n * A * (2 - 4*r*(2 - sqrt(2)))
+          const kFactor = 2 - 4 * tuning.chamferRatio * (2 - Math.SQRT2);
+          const exactAmp = options.targetAddedLengthMil / (n * Math.max(0.8, kFactor));
 
-          if (rawAmp === exactAmp && gen.addedLengthMil > 0.1) {
-            for (let it = 0; it < 3; it++) {
-              const err = options.targetAddedLengthMil - gen.addedLengthMil;
-              if (Math.abs(err) < 0.25) break;
-              amp = Math.max(
-                tier.minAmpMil,
-                Math.min(tuning.maxAmplitudeMil, amp + err / (n * Math.max(0.8, kFactor))),
-              );
-              gen = generateChamferedSerpentinePoints(
+          // Test exact amplitude (if within bounds) and clamped amplitudes down to tier.minAmpMil
+          const ampCandidates: number[] = [];
+          if (exactAmp >= tier.minAmpMil && exactAmp <= tuning.maxAmplitudeMil) {
+            ampCandidates.push(exactAmp);
+          }
+          if (exactAmp > tuning.maxAmplitudeMil) {
+            ampCandidates.push(tuning.maxAmplitudeMil);
+          }
+          // Fallback smaller amplitudes in case obstacles constrain full height
+          for (const scale of [0.85, 0.7, 0.55, 0.4, 0.25]) {
+            const a = Math.min(exactAmp, tuning.maxAmplitudeMil) * scale;
+            if (a >= tier.minAmpMil) ampCandidates.push(a);
+          }
+          if (ampCandidates.length === 0 && exactAmp >= tier.minAmpMil * 0.75) {
+            ampCandidates.push(tier.minAmpMil);
+          }
+
+          for (const rawAmp of ampCandidates) {
+            for (const offsetFrac of offsetCandidates) {
+              // Refine amplitude with 3 Newton/secant iterations so geometric addedLength matches target within <0.2 mil
+              let amp = rawAmp;
+              let gen = generateChamferedSerpentinePoints(
                 track.start,
                 track.end,
                 n,
@@ -277,55 +275,84 @@ export function solveSerpentineForTrack(
                 tuning.chamferRatio,
                 mode,
                 leadMargin,
+                offsetFrac,
               );
+
+              if (rawAmp === exactAmp && gen.addedLengthMil > 0.1) {
+                for (let it = 0; it < 3; it++) {
+                  const err = options.targetAddedLengthMil - gen.addedLengthMil;
+                  if (Math.abs(err) < 0.25) break;
+                  amp = Math.max(
+                    tier.minAmpMil,
+                    Math.min(tuning.maxAmplitudeMil, amp + err / (n * Math.max(0.8, kFactor))),
+                  );
+                  gen = generateChamferedSerpentinePoints(
+                    track.start,
+                    track.end,
+                    n,
+                    amp,
+                    halfPitch,
+                    tuning.chamferRatio,
+                    mode,
+                    leadMargin,
+                    offsetFrac,
+                  );
+                }
+              }
+
+              if (gen.addedLengthMil < 2) continue;
+              // Never overshoot target by more than 4 mil
+              if (gen.addedLengthMil > options.targetAddedLengthMil + 4) continue;
+
+              const segments: Array<{ start: Point2D; end: Point2D }> = [];
+              for (let i = 0; i < gen.points.length - 1; i++) {
+                segments.push({ start: gen.points[i], end: gen.points[i + 1] });
+              }
+
+              const clear = obstacleMap.isPolylineClear(
+                track.net,
+                track.layer,
+                segments,
+                lineW,
+                tier.clearanceMil,
+                track.id,
+                { start: track.start, end: track.end },
+              );
+              if (!clear) continue;
+
+              // Score prefers:
+              // 1. Closest match to targetAddedLengthMil (minimizing remaining deficit)
+              // 2. Symmetric mode slight preference for balanced EMI
+              // 3. Centered placement slight preference over off-center
+              // 4. Moderate aspect ratio (avoid extreme tall thin spikes when fewer wider bumps work)
+              const deficit = Math.abs(options.targetAddedLengthMil - gen.addedLengthMil);
+              const modeBonus = mode === 'symmetric' ? 0 : 1.5;
+              const offsetPenalty = Math.abs(offsetFrac - 0.5) * 0.6;
+              const aspectPenalty = amp / Math.max(halfPitch, 1) > 2.2 ? 3.0 : 0;
+              const compactPenalty = n * 0.08;
+              const candidateScore = deficit + modeBonus + offsetPenalty + aspectPenalty + compactPenalty;
+
+              if (!best || candidateScore < best.score) {
+                best = {
+                  mode,
+                  meanderCount: n,
+                  amplitude: amp,
+                  halfPitch,
+                  points: gen.points,
+                  totalLengthMil: gen.totalLengthMil,
+                  addedLengthMil: gen.addedLengthMil,
+                  score: candidateScore,
+                };
+              }
+
+              // Found a clear placement for this amplitude; no need to test other offsets for same (n, amp)
+              break;
+            }
+            if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === 'symmetric') {
+              break;
             }
           }
-
-          if (gen.addedLengthMil < 2) continue;
-          // Never overshoot target by more than 4 mil
-          if (gen.addedLengthMil > options.targetAddedLengthMil + 4) continue;
-
-          const segments: Array<{ start: Point2D; end: Point2D }> = [];
-          for (let i = 0; i < gen.points.length - 1; i++) {
-            segments.push({ start: gen.points[i], end: gen.points[i + 1] });
-          }
-
-          const clear = obstacleMap.isPolylineClear(
-            track.net,
-            track.layer,
-            segments,
-            lineW,
-            tier.clearanceMil,
-            track.id,
-            { start: track.start, end: track.end },
-          );
-          if (!clear) continue;
-
-          // Score prefers:
-          // 1. Closest match to targetAddedLengthMil (minimizing remaining deficit)
-          // 2. Symmetric mode slight preference for balanced EMI
-          // 3. Moderate aspect ratio (avoid extreme tall thin spikes when fewer wider bumps work)
-          const deficit = Math.abs(options.targetAddedLengthMil - gen.addedLengthMil);
-          const modeBonus = mode === 'symmetric' ? 0 : 1.5;
-          const aspectPenalty = amp / Math.max(halfPitch, 1) > 2.2 ? 3.0 : 0;
-          const compactPenalty = n * 0.08;
-          const candidateScore = deficit + modeBonus + aspectPenalty + compactPenalty;
-
-          if (!best || candidateScore < best.score) {
-            best = {
-              mode,
-              meanderCount: n,
-              amplitude: amp,
-              halfPitch,
-              points: gen.points,
-              totalLengthMil: gen.totalLengthMil,
-              addedLengthMil: gen.addedLengthMil,
-              score: candidateScore,
-            };
-          }
-
-          // Fast exit if we found an exact obstacle-free symmetric solution
-          if (deficit < 0.8 && mode === 'symmetric') {
+          if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === 'symmetric') {
             break;
           }
         }
