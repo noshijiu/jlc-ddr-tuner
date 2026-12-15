@@ -11,7 +11,7 @@
     <rect x="270" y="78" width="135.1" height="11" rx="3" fill="#ef4444"/>
     <text x="411.1" y="88" fill="#fca5a5" font-size="11" font-family="monospace">12.32 ps</text>
     <rect x="270" y="92" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="102" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.12 ps (limit <= 8 ps)</text>
+    <text x="280.0" y="102" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.12 ps (limit ≤ 8 ps)</text>
     <line x1="357.7" y1="75" x2="357.7" y2="106" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
@@ -19,7 +19,7 @@
     <rect x="270" y="116" width="582.7" height="11" rx="3" fill="#ef4444"/>
     <text x="858.7" y="126" fill="#fca5a5" font-size="11" font-family="monospace">53.13 ps</text>
     <rect x="270" y="130" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="140" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.11 ps (limit <= 40 ps)</text>
+    <text x="280.0" y="140" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.11 ps (limit ≤ 40 ps)</text>
     <line x1="708.7" y1="113" x2="708.7" y2="144" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
@@ -27,7 +27,7 @@
     <rect x="270" y="154" width="503.5" height="11" rx="3" fill="#ef4444"/>
     <text x="779.5" y="164" fill="#fca5a5" font-size="11" font-family="monospace">45.91 ps</text>
     <rect x="270" y="168" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="178" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.12 ps (limit <= 15 ps)</text>
+    <text x="280.0" y="178" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.12 ps (limit ≤ 15 ps)</text>
     <line x1="434.5" y1="151" x2="434.5" y2="182" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
@@ -35,7 +35,7 @@
     <rect x="270" y="192" width="135.6" height="11" rx="3" fill="#ef4444"/>
     <text x="411.6" y="202" fill="#fca5a5" font-size="11" font-family="monospace">12.36 ps</text>
     <rect x="270" y="206" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="216" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.07 ps (limit <= 5 ps)</text>
+    <text x="280.0" y="216" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.07 ps (limit ≤ 5 ps)</text>
     <line x1="324.8" y1="189" x2="324.8" y2="220" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
@@ -43,7 +43,7 @@
     <rect x="270" y="230" width="457.5" height="11" rx="3" fill="#ef4444"/>
     <text x="733.5" y="240" fill="#fca5a5" font-size="11" font-family="monospace">41.71 ps</text>
     <rect x="270" y="244" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="254" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.02 ps (limit <= 30 ps)</text>
+    <text x="280.0" y="254" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.02 ps (limit ≤ 30 ps)</text>
     <line x1="599.0" y1="227" x2="599.0" y2="258" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
@@ -51,7 +51,7 @@
     <rect x="270" y="268" width="464.5" height="11" rx="3" fill="#ef4444"/>
     <text x="740.5" y="278" fill="#fca5a5" font-size="11" font-family="monospace">42.35 ps</text>
     <rect x="270" y="282" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="292" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.03 ps (limit <= 25 ps)</text>
+    <text x="280.0" y="292" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.03 ps (limit ≤ 25 ps)</text>
     <line x1="544.2" y1="265" x2="544.2" y2="296" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
@@ -59,7 +59,7 @@
     <rect x="270" y="306" width="336.9" height="11" rx="3" fill="#ef4444"/>
     <text x="612.9" y="316" fill="#fca5a5" font-size="11" font-family="monospace">30.72 ps</text>
     <rect x="270" y="320" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="330" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.17 ps (limit <= 10 ps)</text>
+    <text x="280.0" y="330" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.17 ps (limit ≤ 10 ps)</text>
     <line x1="379.7" y1="303" x2="379.7" y2="334" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
@@ -67,7 +67,7 @@
     <rect x="270" y="344" width="252.0" height="11" rx="3" fill="#ef4444"/>
     <text x="528.0" y="354" fill="#fca5a5" font-size="11" font-family="monospace">22.98 ps</text>
     <rect x="270" y="358" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="368" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.10 ps (limit <= 50 ps)</text>
+    <text x="280.0" y="368" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.10 ps (limit ≤ 50 ps)</text>
     <line x1="818.4" y1="341" x2="818.4" y2="372" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 </svg>

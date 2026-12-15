@@ -5,6 +5,14 @@ import { applyTuningPlanToSnapshot } from '../packages/core/dist/index.js';
 const assetsDir = path.resolve('docs/assets');
 fs.mkdirSync(assetsDir, { recursive: true });
 
+function escXml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function layerColor(layer) {
   if (layer === 1) return '#ef4444';
   if (layer === 2) return '#3b82f6';
@@ -33,8 +41,8 @@ function renderMiniBoardGroup(snapshot, opts) {
 
   const out = [];
   out.push(`<rect x="${ox}" y="${oy}" width="${w}" height="${h}" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.2"/>`);
-  out.push(`<text x="${ox + 16}" y="${oy + 24}" fill="#f8fafc" font-size="14" font-weight="700" font-family="system-ui,sans-serif">${title}</text>`);
-  out.push(`<text x="${ox + 16}" y="${oy + 41}" fill="#94a3b8" font-size="11.5" font-family="monospace">${subtitle}</text>`);
+  out.push(`<text x="${ox + 16}" y="${oy + 24}" fill="#f8fafc" font-size="14" font-weight="700" font-family="system-ui,sans-serif">${escXml(title)}</text>`);
+  out.push(`<text x="${ox + 16}" y="${oy + 41}" fill="#94a3b8" font-size="11.5" font-family="monospace">${escXml(subtitle)}</text>`);
 
   // Board outline
   out.push(`<rect x="${X(minX)}" y="${Y(minY)}" width="${(bw * scale).toFixed(1)}" height="${(bh * scale).toFixed(1)}" fill="#020617" stroke="#eab308" stroke-width="1.2"/>`);
@@ -65,13 +73,13 @@ function renderMiniBoardGroup(snapshot, opts) {
 
   // Components
   for (const c of snapshot.components || []) {
-    out.push(`<text x="${X(c.x)}" y="${(Number(Y(c.y)) - 4).toFixed(1)}" fill="#cbd5e1" font-size="9.5" font-family="monospace" font-weight="700" text-anchor="middle">${c.designator}</text>`);
+    out.push(`<text x="${X(c.x)}" y="${(Number(Y(c.y)) - 4).toFixed(1)}" fill="#cbd5e1" font-size="9.5" font-family="monospace" font-weight="700" text-anchor="middle">${escXml(c.designator)}</text>`);
   }
 
   // Violation highlights
   for (const v of violations) {
     out.push(`<circle cx="${X(v.x)}" cy="${Y(v.y)}" r="9" fill="rgba(239,68,68,0.25)" stroke="${v.color}" stroke-width="1.8"/>`);
-    out.push(`<text x="${(Number(X(v.x)) + 12).toFixed(1)}" y="${(Number(Y(v.y)) + 4).toFixed(1)}" fill="${v.color}" font-size="10" font-weight="700" font-family="system-ui,sans-serif">${v.label}</text>`);
+    out.push(`<text x="${(Number(X(v.x)) + 12).toFixed(1)}" y="${(Number(Y(v.y)) + 4).toFixed(1)}" fill="${v.color}" font-size="10" font-weight="700" font-family="system-ui,sans-serif">${escXml(v.label)}</text>`);
   }
 
   return out.join('\n');
@@ -86,7 +94,7 @@ const ddr4SerpIds = new Set(ddr4After.tracks.filter((t) => t.id.includes('_serp_
 const svg1 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 470" width="1120" height="470">
   <rect width="1120" height="470" fill="#020617" rx="14"/>
   <text x="24" y="34" fill="#f8fafc" font-size="17" font-weight="700" font-family="system-ui,sans-serif">DDR4-2400 6-Layer Mixed Microstrip (L1) + Stripline (L16) — Live JLCEDA Pro Closed-Loop Tuning</text>
-  <text x="24" y="54" fill="#38bdf8" font-size="12" font-family="monospace">Score: 0 -> 90/100 | Byte Skew: 46.08 -> 0.12 ps (-99.7%) | Diff Skew: 12.36 -> 0.07 ps | CA Skew: 41.71 -> 0.02 ps | Cold-Reopen Native DRC: 0</text>
+  <text x="24" y="54" fill="#38bdf8" font-size="12" font-family="monospace">${escXml('Score: 0 → 90/100 | Byte Skew: 46.08 → 0.12 ps (-99.7%) | Diff Skew: 12.36 → 0.07 ps | CA Skew: 41.71 → 0.02 ps | Cold-Reopen Native DRC: 0')}</text>
   ${renderMiniBoardGroup(ddr4Snap, { ox: 20, oy: 70, w: 530, h: 360, title: 'Before Tuning (Original PCB)', subtitle: 'Worst Byte Skew: 46.08 ps | Timing Failures: 15 | Min Margin: -31.08 ps' })}
   ${renderMiniBoardGroup(ddr4After, { ox: 570, oy: 70, w: 530, h: 360, title: 'After Tuning (472 Chamfered 45° Serpentine Segments)', subtitle: 'Worst Byte Skew: 0.12 ps | Timing Failures: 0 | Native DRC: 0 (PASS)', serpIds: ddr4SerpIds })}
   <g transform="translate(24,448)" font-family="system-ui,sans-serif" font-size="11.5" fill="#94a3b8">
@@ -122,7 +130,7 @@ const flyViolations = [
 const svg2 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 470" width="1120" height="470">
   <rect width="1120" height="470" fill="#020617" rx="14"/>
   <text x="24" y="34" fill="#f8fafc" font-size="17" font-weight="700" font-family="system-ui,sans-serif">DDR3-1600 4-Layer Fly-by Dual-DRAM — SI Diagnostics (GND Split / 3W Crosstalk / VTT) + Collision-Free Tuning</text>
-  <text x="24" y="54" fill="#38bdf8" font-size="12" font-family="monospace">Diff Skew: 12.32 -> 0.12 ps | CA Skew: 53.13 -> 0.11 ps | Detected: L2 GND Split (DDR3_A1), 3W Crosstalk (DQ6/DQ7), Missing VTT (WE_N)</text>
+  <text x="24" y="54" fill="#38bdf8" font-size="12" font-family="monospace">${escXml('Diff Skew: 12.32 → 0.12 ps | CA Skew: 53.13 → 0.11 ps | Detected: L2 GND Split (DDR3_A1), 3W Crosstalk (DQ6/DQ7), Missing VTT (WE_N)')}</text>
   ${renderMiniBoardGroup(flySnap, { ox: 20, oy: 70, w: 530, h: 360, title: 'SI Defect Detection Overlay (Before)', subtitle: 'Pinpoints exact coordinates for L2 GND split slot & 3W crosstalk', violations: flyViolations })}
   ${renderMiniBoardGroup(flyAfter, { ox: 570, oy: 70, w: 530, h: 360, title: 'After Collision-Free Tuning (488 Segments)', subtitle: 'Diff 0.12 ps | CA 0.11 ps | Safely avoids tight DQ6/DQ7 corridor', serpIds: flySerpIds, violations: flyViolations })}
   <g transform="translate(24,448)" font-family="system-ui,sans-serif" font-size="11.5" fill="#94a3b8">
@@ -157,11 +165,11 @@ const svg3Rows = bars.map((b, i) => {
   const aw = Math.max(4, (b.after / maxVal) * chartW);
   const lx = chartX + (b.limit / maxVal) * chartW;
   return `
-    <text x="${chartX - 12}" y="${y + 15}" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">${b.label}</text>
+    <text x="${chartX - 12}" y="${y + 15}" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">${escXml(b.label)}</text>
     <rect x="${chartX}" y="${y}" width="${bw.toFixed(1)}" height="11" rx="3" fill="#ef4444"/>
     <text x="${(chartX + bw + 6).toFixed(1)}" y="${y + 10}" fill="#fca5a5" font-size="11" font-family="monospace">${b.before.toFixed(2)} ps</text>
     <rect x="${chartX}" y="${y + 14}" width="${aw.toFixed(1)}" height="11" rx="3" fill="#22c55e"/>
-    <text x="${(chartX + aw + 6).toFixed(1)}" y="${y + 24}" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">${b.after.toFixed(2)} ps (limit <= ${b.limit} ps)</text>
+    <text x="${(chartX + aw + 6).toFixed(1)}" y="${y + 24}" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">${escXml(`${b.after.toFixed(2)} ps (limit ≤ ${b.limit} ps)`)}</text>
     <line x1="${lx.toFixed(1)}" y1="${y - 3}" x2="${lx.toFixed(1)}" y2="${y + 28}" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   `;
 }).join('\n');
