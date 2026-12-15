@@ -185,13 +185,20 @@ export function auditDdrTiming(
   }
 
   // 3. ADDR / CMD / CTRL vs CLK Audit
+  // Exclude asynchronous DDR3/DDR4 RESET# (per JEDEC JESD79-3F/4, RESET_n is async CMOS with no CLK skew spec)
+  const isAsyncResetNet = (netName: string): boolean => {
+    const leaf = netName.includes('/') ? netName.slice(netName.lastIndexOf('/') + 1) : netName;
+    const norm = leaf.replace(/~\{([^}]+)\}/g, '$1_N');
+    return /(?:^|[_-])(?:N_?)?(?:RST|RESET)(?:_?[NB]|#)?$/i.test(norm);
+  };
   const clkPairs = diffPairAudits.filter((d) => d.kind === 'CLK');
   const clkNets = netAnalyses.filter((n) => n.classification.groupKind === 'CLK');
   const addrCmdMembers = netAnalyses.filter(
     (n) =>
-      n.classification.groupKind === 'ADDR' ||
-      n.classification.groupKind === 'CMD' ||
-      n.classification.groupKind === 'CTRL',
+      (n.classification.groupKind === 'ADDR' ||
+        n.classification.groupKind === 'CMD' ||
+        n.classification.groupKind === 'CTRL') &&
+      !isAsyncResetNet(n.classification.net),
   );
 
   let addrCmdAudit: AddrCmdAudit | undefined;

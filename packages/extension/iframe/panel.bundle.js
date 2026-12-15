@@ -401,23 +401,33 @@
     const hasObservedInner = (observedCopperLayers ?? []).some((id) => id >= 15 && id <= 44);
     const observedInnerCount = (observedCopperLayers ?? []).filter((id) => id >= 15 && id <= 44).length;
     const dielectricLayers = sorted.filter((l) => l.kind === "dielectric");
-    const hasPlaceholderDielectric = copperLayers.length >= 4 && dielectricLayers.some((d) => d.thicknessMil > 0 && d.thicknessMil < 1.5);
+    const hasPlaceholderDielectric = copperLayers.length >= 4 && (dielectricLayers.length === 0 || dielectricLayers.every((d) => d.thicknessMil <= 0) || dielectricLayers.some((d) => d.thicknessMil > 0 && d.thicknessMil < 1.5));
     if (copperLayers.length === 0 || copperLayers.length <= 2 && hasObservedInner || hasPlaceholderDielectric) {
-      const is6Layer = copperLayers.length >= 6 || observedInnerCount >= 3 || (observedCopperLayers ?? []).some((id) => id >= 17);
-      const wTop = nominalWidthByLayer?.get(1) ?? (is6Layer ? 8.5 : 7);
-      const wBot = nominalWidthByLayer?.get(2) ?? (is6Layer ? 8.5 : 7);
-      const fallback = is6Layer ? [
+      const is8Layer = copperLayers.length >= 8 || observedInnerCount >= 5 || (observedCopperLayers ?? []).some((id) => id >= 19);
+      const is6Layer = !is8Layer && (copperLayers.length >= 6 || observedInnerCount >= 3 || (observedCopperLayers ?? []).some((id) => id >= 17));
+      const wTop = nominalWidthByLayer?.get(1) ?? (is8Layer ? 5.5 : is6Layer ? 8.5 : 7);
+      const wBot = nominalWidthByLayer?.get(2) ?? (is8Layer ? 5.5 : is6Layer ? 8.5 : 7);
+      const fallback = is8Layer ? [
+        buildSingleModel(1, "TopLayer (JLC 8L-3313)", "microstrip", [15], 3.3, void 0, 1.378, 4.1, wTop),
+        buildSingleModel(15, "InnerLayer1_GND", "stripline", [1, 16], 3.3, 4.2, 0.689, 4.1, nominalWidthByLayer?.get(15) ?? 4.5),
+        buildSingleModel(16, "InnerLayer2_SIG/PWR", "stripline", [15, 17], 4.2, 4.2, 0.689, 4.1, nominalWidthByLayer?.get(16) ?? 4.5),
+        buildSingleModel(17, "InnerLayer3_SIG", "stripline", [15, 18], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(17) ?? 4.5),
+        buildSingleModel(18, "InnerLayer4_GND", "stripline", [17, 19], 4.5, 5.2, 0.689, 4.1, nominalWidthByLayer?.get(18) ?? 4.5),
+        buildSingleModel(19, "InnerLayer5_SIG", "stripline", [18, 20], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(19) ?? 4.5),
+        buildSingleModel(20, "InnerLayer6_GND", "stripline", [19, 2], 4.2, 3.3, 0.689, 4.1, nominalWidthByLayer?.get(20) ?? 4.5),
+        buildSingleModel(2, "BottomLayer (JLC 8L-3313)", "microstrip", [20], 3.3, void 0, 1.378, 4.1, wBot)
+      ] : is6Layer ? [
         buildSingleModel(1, "TopLayer (JLC 6L-3313)", "microstrip", [15], 3.8, void 0, 1.378, 4.1, wTop),
-        buildSingleModel(15, "InnerLayer1_GND", "stripline", [1, 16], 3.8, 5.2, 0.689, 4.1, 5.5),
+        buildSingleModel(15, "InnerLayer1_GND", "stripline", [1, 16], 3.8, 5.2, 0.689, 4.1, nominalWidthByLayer?.get(15) ?? 5.5),
         buildSingleModel(16, "InnerLayer2_SIG", "stripline", [15, 17], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(16) ?? 6),
-        buildSingleModel(17, "InnerLayer3_GND", "stripline", [16, 18], 4.5, 5.2, 0.689, 4.1, 5.5),
-        buildSingleModel(18, "InnerLayer4_PWR", "stripline", [17, 2], 5.2, 3.8, 0.689, 4.1, 5.5),
+        buildSingleModel(17, "InnerLayer3_GND", "stripline", [16, 18], 4.5, 5.2, 0.689, 4.1, nominalWidthByLayer?.get(17) ?? 5.5),
+        buildSingleModel(18, "InnerLayer4_PWR", "stripline", [17, 2], 5.2, 3.8, 0.689, 4.1, nominalWidthByLayer?.get(18) ?? 5.5),
         buildSingleModel(2, "BottomLayer (JLC 6L-3313)", "microstrip", [18], 3.8, void 0, 1.378, 4.1, wBot)
       ] : [
-        buildSingleModel(1, "TopLayer (JLC 4L-7628)", "microstrip", [15], 4.5, void 0, 1.378, 4.2, wTop),
-        buildSingleModel(15, "InnerLayer1_GND", "stripline", [1, 16], 4.5, 47, 0.689, 4.2, 5.5),
-        buildSingleModel(16, "InnerLayer2_PWR", "stripline", [15, 2], 47, 4.5, 0.689, 4.2, 5.5),
-        buildSingleModel(2, "BottomLayer (JLC 4L-7628)", "microstrip", [16], 4.5, void 0, 1.378, 4.2, wBot)
+        buildSingleModel(1, "TopLayer (JLC 4L-3313)", "microstrip", [15], 3.9, void 0, 1.378, 4.2, wTop),
+        buildSingleModel(15, "InnerLayer1_GND", "stripline", [16], 3.9, 47, 0.689, 4.2, nominalWidthByLayer?.get(15) ?? 5.5),
+        buildSingleModel(16, "InnerLayer2_PWR", "stripline", [15], 47, 3.9, 0.689, 4.2, nominalWidthByLayer?.get(16) ?? 5.5),
+        buildSingleModel(2, "BottomLayer (JLC 4L-3313)", "microstrip", [16], 3.9, void 0, 1.378, 4.2, wBot)
       ];
       for (const m of fallback)
         models.set(m.layerId, m);
@@ -504,12 +514,22 @@
   var SNAP_TOLERANCE_MIL = 2;
   function classifyDdrNet(rawNet) {
     const net = rawNet.trim();
-    const upper = net.toUpperCase();
-    if (!net || /^(GND|AGND|DGND|PGND|VSS|VDD|VDDQ|VTT|VPP|VCC|3V3|5V|1V2|1V35|1V5|1V8|2V5|NC|N\/C)$/i.test(upper) || /(^|_)(GND|VSS|VDD|VDDQ|VPP|VCC)(_|$)/i.test(upper)) {
+    if (!net)
+      return { net, groupKind: "OTHER", isDdr: false };
+    const slashIdx = net.lastIndexOf("/");
+    const sheetPath = slashIdx >= 0 ? net.slice(0, slashIdx).toUpperCase() : "";
+    const leafRaw = slashIdx >= 0 ? net.slice(slashIdx + 1) : net;
+    const sheetHasDdrContext = /(DDR[2345]?|LPDDR[345]?X?|DRAM\d*|SDRAM)/i.test(sheetPath);
+    const leafNorm = leafRaw.replace(/~\{([^}]+)\}/g, "$1_N");
+    const upper = leafNorm.toUpperCase();
+    if (/^(GND|AGND|DGND|PGND|VSS|VDD|VDDQ|VTT|VPP|VCC|3V3|5V|1V2|1V35|1V5|1V8|2V5|NC|N\/C)$/i.test(upper) || /(^|_)(GND|VSS|VDD|VDDQ|VPP|VCC|VTT|VRN|VRP|ZQ\d*|ZQPAD)(_|$)/i.test(upper) || /^(IO_L\d+|SD\d+_|ETH_|USB_|SAI\d*_|ECSPI\d*_|UART\d*_|SPI\d*_|I2C\d*_|PS_CLK|PS_MIO|NET-\()/i.test(upper)) {
       return { net, groupKind: "OTHER", isDdr: false };
     }
-    const hasExplicitDdrPrefix = /(^|_)(DDR[2345]?|LPDDR[345]?X?|DRAM\d*|MEM)(_|\b)/i.test(upper);
-    const stripped = upper.replace(/^(LPDDR[345]?X?|DDR[2345]?|DRAM\d*|MEM)[_-]?/i, "");
+    if (/_T$/i.test(upper) && !/(?:DQS\d*|CLK\d*|CK\d*)_T$/i.test(upper)) {
+      return { net, groupKind: "OTHER", isDdr: false };
+    }
+    const hasExplicitDdrPrefix = sheetHasDdrContext || /(^|_)(DDR[2345]?|LPDDR[345]?X?|DRAM\d*|SDRAM|MEM)(_|\b)/i.test(upper);
+    const stripped = upper.replace(/^(?:PS_)?(LPDDR[345]?X?|DDR[2345]?|DRAM\d*|SDRAM|MEM)[_-]?/i, "").replace(/^S(?=DQS\d*)/i, "").replace(/^SD(?=CLK\d*|CK\d*|BA\d|CKE\d*|WE)/i, "");
     const parseDiffPolarity = (s) => {
       if (/(?:_P|\+|_T|_DP)$/i.test(s)) {
         return { polarity: "P", base: s.replace(/(?:_P|\+|_T|_DP)$/i, "") };
@@ -544,6 +564,9 @@
         diffPairName: `DDR_DQS${lane}`,
         isDdr: true
       };
+    }
+    if (/^(?:CK_?E|CKE)(\d*)$/i.test(stripped) && (hasExplicitDdrPrefix || /^CKE\d*$/i.test(stripped))) {
+      return { net, groupKind: "CTRL", isDdr: true };
     }
     const clkMatch = stripped.match(/^(?:CLK|CK)(\d*)(_?[PNTCB]|\+|-|#)?$/i);
     if (clkMatch && (hasExplicitDdrPrefix || /^CK\d*(_?[PNTC]|\+|-|#)$/i.test(stripped))) {
@@ -594,12 +617,12 @@
         isDdr: true
       };
     }
-    const cmdMatch = /^(RAS|CAS|WE|ACT|PAR|ALERT)(?:_?[NB]|#)?$/i.test(stripped);
-    if (cmdMatch && (hasExplicitDdrPrefix || /^(RAS|CAS|ACT)/i.test(stripped))) {
+    const cmdMatch = /^(?:N_?)?(RAS|CAS|WE|ACT|PAR|ALERT)(?:_?[NB]|#)?$/i.test(stripped);
+    if (cmdMatch && (hasExplicitDdrPrefix || /^(?:N_?)?(RAS|CAS|ACT)/i.test(stripped))) {
       return { net, groupKind: "CMD", isDdr: true };
     }
-    const ctrlMatch = /^(CS|CKE|ODT|RST|RESET)(\d*)(?:_?[NB]|#)?$/i.test(stripped);
-    if (ctrlMatch && (hasExplicitDdrPrefix || /^(CKE|ODT)/i.test(stripped))) {
+    const ctrlMatch = /^(?:N_?)?(CS|CKE|ODT|RST|RESET)(\d*)(?:_?[NB]|#)?$/i.test(stripped);
+    if (ctrlMatch && (hasExplicitDdrPrefix || /^(?:CKE|ODT)/i.test(stripped))) {
       return { net, groupKind: "CTRL", isDdr: true };
     }
     return { net, groupKind: "OTHER", isDdr: false };
@@ -942,26 +965,54 @@
     const tracksByNet = /* @__PURE__ */ new Map();
     const viasByNet = /* @__PURE__ */ new Map();
     const padsByNet = /* @__PURE__ */ new Map();
+    const padsByComp = /* @__PURE__ */ new Map();
     for (const t of snapshot.tracks) {
-      if (!netClasses.get(t.net)?.isDdr)
+      if (!t.net)
         continue;
       const arr = tracksByNet.get(t.net) ?? [];
       arr.push(t);
       tracksByNet.set(t.net, arr);
     }
     for (const v of snapshot.vias) {
-      if (!netClasses.get(v.net)?.isDdr)
+      if (!v.net)
         continue;
       const arr = viasByNet.get(v.net) ?? [];
       arr.push(v);
       viasByNet.set(v.net, arr);
     }
     for (const p of snapshot.pads) {
-      if (!netClasses.get(p.net)?.isDdr)
+      if (p.net) {
+        const arr = padsByNet.get(p.net) ?? [];
+        arr.push(p);
+        padsByNet.set(p.net, arr);
+      }
+      if (p.componentDesignator) {
+        const arr = padsByComp.get(p.componentDesignator) ?? [];
+        arr.push(p);
+        padsByComp.set(p.componentDesignator, arr);
+      }
+    }
+    const isPowerLikeNet = (n) => !n || /(^|[/_])(GND|AGND|DGND|PGND|VSS|VDD|VDDQ|VTT|VPP|VCC|3V3|5V|1V2|1V35|1V5|1V8|2V5|VREF)([/_]|$)/i.test(n);
+    const xnetBridgesByNet = /* @__PURE__ */ new Map();
+    for (const [des, compPads] of padsByComp) {
+      if (!/^R\d+/i.test(des) || compPads.length !== 2)
         continue;
-      const arr = padsByNet.get(p.net) ?? [];
-      arr.push(p);
-      padsByNet.set(p.net, arr);
+      const [p1, p2] = compPads;
+      if (!p1.net || !p2.net || p1.net === p2.net)
+        continue;
+      if (isPowerLikeNet(p1.net) || isPowerLikeNet(p2.net))
+        continue;
+      const c1 = netClasses.get(p1.net);
+      const c2 = netClasses.get(p2.net);
+      if (c1?.isDdr && !c2?.isDdr) {
+        const arr = xnetBridgesByNet.get(p1.net) ?? [];
+        arr.push({ partnerNet: p2.net, padA: p1, padB: p2 });
+        xnetBridgesByNet.set(p1.net, arr);
+      } else if (c2?.isDdr && !c1?.isDdr) {
+        const arr = xnetBridgesByNet.get(p2.net) ?? [];
+        arr.push({ partnerNet: p1.net, padA: p2, padB: p1 });
+        xnetBridgesByNet.set(p2.net, arr);
+      }
     }
     const netAnalyses = [];
     let flyByVotes = 0;
@@ -970,9 +1021,20 @@
     for (const cls of netClasses.values()) {
       if (!cls.isDdr)
         continue;
-      const tracks = tracksByNet.get(cls.net) ?? [];
-      const vias = viasByNet.get(cls.net) ?? [];
-      const pads = padsByNet.get(cls.net) ?? [];
+      const bridges = xnetBridgesByNet.get(cls.net) ?? [];
+      const partnerNets = [...new Set(bridges.map((b) => b.partnerNet))];
+      const tracks = [
+        ...tracksByNet.get(cls.net) ?? [],
+        ...partnerNets.flatMap((pn) => tracksByNet.get(pn) ?? [])
+      ];
+      const vias = [
+        ...viasByNet.get(cls.net) ?? [],
+        ...partnerNets.flatMap((pn) => viasByNet.get(pn) ?? [])
+      ];
+      const pads = [
+        ...padsByNet.get(cls.net) ?? [],
+        ...partnerNets.flatMap((pn) => padsByNet.get(pn) ?? [])
+      ];
       const activeLayers = [...new Set(tracks.map((t) => t.layer))];
       const viaPhysics = calcViaDelayAndStub(snapshot.stackup, activeLayers);
       let totalLengthMil = 0;
@@ -1011,6 +1073,14 @@
       }
       const graph = buildNetGraph(tracks, vias, pads, layerPhysics, viaPhysics.delayPs);
       const findNodeForPad = (pad) => graph.nodes.findIndex((n) => n.pad?.id === pad.id || dist2D(n, pad) <= SNAP_TOLERANCE_MIL);
+      for (const br of bridges) {
+        const idxA = findNodeForPad(br.padA);
+        const idxB = findNodeForPad(br.padB);
+        if (idxA >= 0 && idxB >= 0 && idxA !== idxB) {
+          graph.adj[idxA].push({ to: idxB, lengthMil: 0, delayPs: 1.5, layer: 0 });
+          graph.adj[idxB].push({ to: idxA, lengthMil: 0, delayPs: 1.5, layer: 0 });
+        }
+      }
       const pinPairRoutes = [];
       const dramPaths = [];
       let disconnectedPads = 0;
@@ -1278,9 +1348,14 @@
         status: statusFromMargin(worstMarginPs, profile.maxIntraByteSkewPs)
       });
     }
+    const isAsyncResetNet = (netName) => {
+      const leaf = netName.includes("/") ? netName.slice(netName.lastIndexOf("/") + 1) : netName;
+      const norm = leaf.replace(/~\{([^}]+)\}/g, "$1_N");
+      return /(?:^|[_-])(?:N_?)?(?:RST|RESET)(?:_?[NB]|#)?$/i.test(norm);
+    };
     const clkPairs = diffPairAudits.filter((d) => d.kind === "CLK");
     const clkNets = netAnalyses.filter((n) => n.classification.groupKind === "CLK");
-    const addrCmdMembers = netAnalyses.filter((n) => n.classification.groupKind === "ADDR" || n.classification.groupKind === "CMD" || n.classification.groupKind === "CTRL");
+    const addrCmdMembers = netAnalyses.filter((n) => (n.classification.groupKind === "ADDR" || n.classification.groupKind === "CMD" || n.classification.groupKind === "CTRL") && !isAsyncResetNet(n.classification.net));
     let addrCmdAudit;
     if (addrCmdMembers.length > 0 && clkNets.length > 0) {
       const clkRefDelayPs = clkPairs.length > 0 ? Number(((clkPairs[0].positiveDelayPs + clkPairs[0].negativeDelayPs) / 2).toFixed(2)) : clkNets[0].flightTimePs;
@@ -1477,6 +1552,9 @@
     }
     const keepoutsByLayer = /* @__PURE__ */ new Map();
     for (const k of snapshot.keepouts) {
+      const blocksPlane = !k.ruleTypes || k.ruleTypes.length === 0 || k.ruleTypes.includes(7) || k.ruleTypes.includes(8);
+      if (!blocksPlane)
+        continue;
       const arr = keepoutsByLayer.get(k.layer) ?? [];
       arr.push(k);
       keepoutsByLayer.set(k.layer, arr);
@@ -1493,12 +1571,24 @@
       const model = layerPhysics.get(tr.layer);
       if (!model || model.referenceLayerIds.length === 0)
         continue;
-      let refLayer = model.referenceLayerIds[0];
-      for (const cand of model.referenceLayerIds) {
+      const innerCands = model.referenceLayerIds.filter((id) => id >= 15);
+      const orderedCands = innerCands.length > 0 ? innerCands : model.referenceLayerIds;
+      let refLayer = orderedCands[0];
+      let pickedGnd = false;
+      for (const cand of orderedCands) {
         const pours = poursByLayer.get(cand) ?? [];
         if (pours.some((p) => isGndNet(p.net))) {
           refLayer = cand;
+          pickedGnd = true;
           break;
+        }
+      }
+      if (!pickedGnd) {
+        for (const cand of orderedCands) {
+          if ((poursByLayer.get(cand) ?? []).length > 0) {
+            refLayer = cand;
+            break;
+          }
         }
       }
       const refPours = poursByLayer.get(refLayer) ?? [];
@@ -1970,6 +2060,9 @@
         });
       }
       for (const k of snapshot.keepouts) {
+        const blocksRouting = !k.ruleTypes || k.ruleTypes.length === 0 || k.ruleTypes.includes(5);
+        if (!blocksRouting)
+          continue;
         this.keepouts.push({
           layer: k.layer,
           polygon: k.polygon,
@@ -2003,11 +2096,21 @@
      * satisfies clearance against all other-net tracks, pads, vias, keepouts, board outline,
      * AND does not violate self-clearance against non-adjacent segments of the same net.
      */
-    isPolylineClear(net, layer, segments, lineWidth, minClearanceMil, ignoredTrackId) {
+    isPolylineClear(net, layer, segments, lineWidth, minClearanceMil, ignoredTrackId, originalTrack) {
       const hw = lineWidth / 2;
       const layerSegs = this.segmentsByLayer.get(layer) ?? [];
+      const isUnchangedBaselineStub = (seg) => {
+        if (!originalTrack)
+          return false;
+        const d1 = pointToSegmentDistance(seg.start, originalTrack.start, originalTrack.end).distance;
+        const d2 = pointToSegmentDistance(seg.end, originalTrack.start, originalTrack.end).distance;
+        return d1 < 0.35 && d2 < 0.35;
+      };
       for (let sIdx = 0; sIdx < segments.length; sIdx++) {
         const seg = segments[sIdx];
+        if (segments.length >= 3 && (sIdx === 0 || sIdx === segments.length - 1) && isUnchangedBaselineStub(seg)) {
+          continue;
+        }
         const segBox = segmentBBox(seg.start, seg.end, hw + minClearanceMil);
         if (this.boardOutline && this.boardBBox) {
           const edgeMargin = 15;
@@ -2165,85 +2268,111 @@
     const segLen = dist2D(track.start, track.end);
     const { tuning } = options.profile;
     const lineW = Math.max(track.width, 3);
-    const minHalfPitch = Math.max(lineW * tuning.meanderPitchMultiplier, lineW + tuning.minClearanceMil * 2.2);
-    const leadMargin = Math.min(tuning.preferredEndMarginMil, segLen * 0.15);
-    const usableLen = segLen - 2 * leadMargin;
-    if (usableLen < minHalfPitch * 1.05 || options.targetAddedLengthMil < 3) {
+    const delayPerMil = options.layerModel?.propagationDelayPsPerMil ?? 0.165;
+    if (options.targetAddedLengthMil < 3) {
       return null;
     }
-    const maxBumps = Math.min(28, Math.floor(usableLen / minHalfPitch));
-    if (maxBumps < 1)
-      return null;
+    const tightClearance = Math.max(4.5, Math.min(tuning.minClearanceMil, lineW * 0.9));
+    const clearanceTiers = [
+      {
+        clearanceMil: tuning.minClearanceMil,
+        pitchMult: tuning.meanderPitchMultiplier,
+        minAmpMil: tuning.minAmplitudeMil,
+        leadRatio: 0.15
+      }
+    ];
+    if (tightClearance < tuning.minClearanceMil - 0.4) {
+      clearanceTiers.push({
+        clearanceMil: tightClearance,
+        pitchMult: Math.max(2.3, tuning.meanderPitchMultiplier * 0.8),
+        minAmpMil: Math.min(tuning.minAmplitudeMil, Math.max(6, lineW * 1.35)),
+        leadRatio: 0.1
+      });
+    }
     const modes = ["symmetric", "positive", "negative"];
     let best = null;
-    const delayPerMil = options.layerModel?.propagationDelayPsPerMil ?? 0.165;
-    for (const mode of modes) {
-      for (let n = 1; n <= maxBumps; n++) {
-        const halfPitch = Math.min(minHalfPitch * 1.8, usableLen / n);
-        if (halfPitch < minHalfPitch * 0.99)
-          continue;
-        const kFactor = 2 - 4 * tuning.chamferRatio * (2 - Math.SQRT2);
-        const exactAmp = options.targetAddedLengthMil / (n * Math.max(0.8, kFactor));
-        const ampCandidates = [];
-        if (exactAmp >= tuning.minAmplitudeMil && exactAmp <= tuning.maxAmplitudeMil) {
-          ampCandidates.push(exactAmp);
-        }
-        if (exactAmp > tuning.maxAmplitudeMil) {
-          ampCandidates.push(tuning.maxAmplitudeMil);
-        }
-        for (const scale of [0.85, 0.7, 0.55, 0.4]) {
-          const a = Math.min(exactAmp, tuning.maxAmplitudeMil) * scale;
-          if (a >= tuning.minAmplitudeMil)
-            ampCandidates.push(a);
-        }
-        for (const rawAmp of ampCandidates) {
-          let amp = rawAmp;
-          let gen = generateChamferedSerpentinePoints(track.start, track.end, n, amp, halfPitch, tuning.chamferRatio, mode, leadMargin);
-          if (rawAmp === exactAmp && gen.addedLengthMil > 0.1) {
-            for (let it = 0; it < 3; it++) {
-              const err = options.targetAddedLengthMil - gen.addedLengthMil;
-              if (Math.abs(err) < 0.25)
-                break;
-              amp = Math.max(tuning.minAmplitudeMil, Math.min(tuning.maxAmplitudeMil, amp + err / (n * Math.max(0.8, kFactor))));
-              gen = generateChamferedSerpentinePoints(track.start, track.end, n, amp, halfPitch, tuning.chamferRatio, mode, leadMargin);
+    for (const tier of clearanceTiers) {
+      const minHalfPitch = Math.max(lineW * tier.pitchMult, lineW + tier.clearanceMil * 2.1);
+      const leadMargin = Math.min(tuning.preferredEndMarginMil, segLen * tier.leadRatio);
+      const usableLen = segLen - 2 * leadMargin;
+      if (usableLen < minHalfPitch * 1.02)
+        continue;
+      const maxBumps = Math.min(28, Math.floor(usableLen / minHalfPitch));
+      if (maxBumps < 1)
+        continue;
+      for (const mode of modes) {
+        for (let n = 1; n <= maxBumps; n++) {
+          const halfPitch = Math.min(minHalfPitch * 1.8, usableLen / n);
+          if (halfPitch < minHalfPitch * 0.99)
+            continue;
+          const kFactor = 2 - 4 * tuning.chamferRatio * (2 - Math.SQRT2);
+          const exactAmp = options.targetAddedLengthMil / (n * Math.max(0.8, kFactor));
+          const ampCandidates = [];
+          if (exactAmp >= tier.minAmpMil && exactAmp <= tuning.maxAmplitudeMil) {
+            ampCandidates.push(exactAmp);
+          }
+          if (exactAmp > tuning.maxAmplitudeMil) {
+            ampCandidates.push(tuning.maxAmplitudeMil);
+          }
+          for (const scale of [0.85, 0.7, 0.55, 0.4, 0.25]) {
+            const a = Math.min(exactAmp, tuning.maxAmplitudeMil) * scale;
+            if (a >= tier.minAmpMil)
+              ampCandidates.push(a);
+          }
+          if (ampCandidates.length === 0 && exactAmp >= tier.minAmpMil * 0.75) {
+            ampCandidates.push(tier.minAmpMil);
+          }
+          for (const rawAmp of ampCandidates) {
+            let amp = rawAmp;
+            let gen = generateChamferedSerpentinePoints(track.start, track.end, n, amp, halfPitch, tuning.chamferRatio, mode, leadMargin);
+            if (rawAmp === exactAmp && gen.addedLengthMil > 0.1) {
+              for (let it = 0; it < 3; it++) {
+                const err = options.targetAddedLengthMil - gen.addedLengthMil;
+                if (Math.abs(err) < 0.25)
+                  break;
+                amp = Math.max(tier.minAmpMil, Math.min(tuning.maxAmplitudeMil, amp + err / (n * Math.max(0.8, kFactor))));
+                gen = generateChamferedSerpentinePoints(track.start, track.end, n, amp, halfPitch, tuning.chamferRatio, mode, leadMargin);
+              }
+            }
+            if (gen.addedLengthMil < 2)
+              continue;
+            if (gen.addedLengthMil > options.targetAddedLengthMil + 4)
+              continue;
+            const segments = [];
+            for (let i = 0; i < gen.points.length - 1; i++) {
+              segments.push({ start: gen.points[i], end: gen.points[i + 1] });
+            }
+            const clear = obstacleMap.isPolylineClear(track.net, track.layer, segments, lineW, tier.clearanceMil, track.id, { start: track.start, end: track.end });
+            if (!clear)
+              continue;
+            const deficit = Math.abs(options.targetAddedLengthMil - gen.addedLengthMil);
+            const modeBonus = mode === "symmetric" ? 0 : 1.5;
+            const aspectPenalty = amp / Math.max(halfPitch, 1) > 2.2 ? 3 : 0;
+            const compactPenalty = n * 0.08;
+            const candidateScore = deficit + modeBonus + aspectPenalty + compactPenalty;
+            if (!best || candidateScore < best.score) {
+              best = {
+                mode,
+                meanderCount: n,
+                amplitude: amp,
+                halfPitch,
+                points: gen.points,
+                totalLengthMil: gen.totalLengthMil,
+                addedLengthMil: gen.addedLengthMil,
+                score: candidateScore
+              };
+            }
+            if (deficit < 0.8 && mode === "symmetric") {
+              break;
             }
           }
-          if (gen.addedLengthMil < 2)
-            continue;
-          if (gen.addedLengthMil > options.targetAddedLengthMil + 4)
-            continue;
-          const segments = [];
-          for (let i = 0; i < gen.points.length - 1; i++) {
-            segments.push({ start: gen.points[i], end: gen.points[i + 1] });
-          }
-          const clear = obstacleMap.isPolylineClear(track.net, track.layer, segments, lineW, tuning.minClearanceMil, track.id);
-          if (!clear)
-            continue;
-          const deficit = Math.abs(options.targetAddedLengthMil - gen.addedLengthMil);
-          const modeBonus = mode === "symmetric" ? 0 : 1.5;
-          const aspectPenalty = amp / Math.max(halfPitch, 1) > 2.2 ? 3 : 0;
-          const compactPenalty = n * 0.08;
-          const candidateScore = deficit + modeBonus + aspectPenalty + compactPenalty;
-          if (!best || candidateScore < best.score) {
-            best = {
-              mode,
-              meanderCount: n,
-              amplitude: amp,
-              halfPitch,
-              points: gen.points,
-              totalLengthMil: gen.totalLengthMil,
-              addedLengthMil: gen.addedLengthMil,
-              score: candidateScore
-            };
-          }
-          if (deficit < 0.8 && mode === "symmetric") {
+          if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === "symmetric") {
             break;
           }
         }
-        if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === "symmetric") {
-          break;
-        }
       }
+      if (best)
+        break;
     }
     if (!best)
       return null;
@@ -2291,15 +2420,26 @@
         }
       }
       return snapshot.tracks.filter((t) => {
-        if (t.net !== net || t.isArc || t.locked || usedTrackIds.has(t.id))
+        if (t.isArc || t.locked || usedTrackIds.has(t.id))
           return false;
         if (allowedIds && !allowedIds.has(t.id))
           return false;
-        if (onRouteIds.size > 0 && !onRouteIds.has(t.id))
+        const belongsToNet = onRouteIds.size > 0 ? onRouteIds.has(t.id) : t.net === net;
+        if (!belongsToNet)
           return false;
-        return dist2D(t.start, t.end) >= 55;
+        return dist2D(t.start, t.end) >= 35;
       }).sort((a, b) => dist2D(b.start, b.end) - dist2D(a.start, a.end));
     };
+    const rollbackReplacement = (rep, originalTrack) => {
+      usedTrackIds.delete(rep.removedTrackId);
+      rep.newSegments.forEach((_, idx) => {
+        obstacleMap.removeTrackById(rep.layer, `${rep.removedTrackId}_serp_${idx}`);
+      });
+      if (originalTrack) {
+        obstacleMap.addTrackSegment(originalTrack.id, originalTrack.net, originalTrack.layer, originalTrack.start, originalTrack.end, originalTrack.width);
+      }
+    };
+    const trackById = new Map(snapshot.tracks.map((t) => [t.id, t]));
     const commitReplacement = (rep) => {
       usedTrackIds.add(rep.removedTrackId);
       obstacleMap.removeTrackById(rep.layer, rep.removedTrackId);
@@ -2384,9 +2524,15 @@
         const pD = projectedDelayByNet.get(clkPair.positiveNet) ?? clkPair.positiveDelayPs;
         const nD = projectedDelayByNet.get(clkPair.negativeNet) ?? clkPair.negativeDelayPs;
         let baseTarget = Math.max(pD, nD);
-        const maxAddrDelay = Math.max(...audit.addrCmdAudit.members.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs), baseTarget);
-        if (maxAddrDelay - baseTarget > profile.maxAddrCmdToClkSkewPs * 0.7) {
-          baseTarget = Number((maxAddrDelay - profile.maxAddrCmdToClkSkewPs * 0.25).toFixed(2));
+        const memberDelays = audit.addrCmdAudit.members.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs);
+        const maxAddrDelay = Math.max(...memberDelays, baseTarget);
+        const minAddrDelay = Math.min(...memberDelays, baseTarget);
+        if (maxAddrDelay - baseTarget > profile.maxAddrCmdToClkSkewPs * 0.85) {
+          let candidateTarget = maxAddrDelay - profile.maxAddrCmdToClkSkewPs * 0.25;
+          if (minAddrDelay < baseTarget - profile.maxAddrCmdToClkSkewPs * 0.5) {
+            candidateTarget = Math.min(candidateTarget, (minAddrDelay + maxAddrDelay) / 2);
+          }
+          baseTarget = Number(Math.max(baseTarget, candidateTarget).toFixed(2));
         }
         liftedPairTargets.set(clkPair.pairName, baseTarget);
       }
@@ -2400,22 +2546,52 @@
       const pD = projectedDelayByNet.get(dp.positiveNet) ?? dp.positiveDelayPs;
       const nD = projectedDelayByNet.get(dp.negativeNet) ?? dp.negativeDelayPs;
       let baseTarget = Math.max(pD, nD);
-      const maxMemberDelay = Math.max(...lane.memberNets.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs), baseTarget);
-      if (maxMemberDelay - baseTarget > profile.maxIntraByteSkewPs * 0.65) {
-        baseTarget = Number((maxMemberDelay - profile.maxIntraByteSkewPs * 0.25).toFixed(2));
+      const memberDelays = lane.memberNets.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs);
+      const maxMemberDelay = Math.max(...memberDelays, baseTarget);
+      const minMemberDelay = Math.min(...memberDelays, baseTarget);
+      if (maxMemberDelay - baseTarget > profile.maxIntraByteSkewPs * 0.85) {
+        let candidateTarget = maxMemberDelay - profile.maxIntraByteSkewPs * 0.25;
+        if (minMemberDelay < baseTarget - profile.maxIntraByteSkewPs * 0.5) {
+          candidateTarget = Math.min(candidateTarget, (minMemberDelay + maxMemberDelay) / 2);
+        }
+        baseTarget = Number(Math.max(baseTarget, candidateTarget).toFixed(2));
       }
       liftedPairTargets.set(dp.pairName, baseTarget);
     }
     for (const dp of audit.diffPairAudits) {
       const pDly = projectedDelayByNet.get(dp.positiveNet) ?? dp.positiveDelayPs;
       const nDly = projectedDelayByNet.get(dp.negativeNet) ?? dp.negativeDelayPs;
-      const target = liftedPairTargets.get(dp.pairName) ?? Math.max(pDly, nDly);
+      const baselineSkew = Math.abs(pDly - nDly);
+      const pureDeskewTarget = Math.max(pDly, nDly);
+      const liftedTarget = liftedPairTargets.get(dp.pairName) ?? pureDeskewTarget;
       const skewTol = Math.min(profile.maxDiffIntraPairSkewPs * 0.5, 2.5);
-      if (target - pDly > skewTol) {
-        tuneSingleNet(dp.positiveNet, target, "diff-intra-pair", tBranchSharedTrunkIds.get(dp.positiveNet));
-      }
-      if (target - nDly > skewTol) {
-        tuneSingleNet(dp.negativeNet, target, "diff-intra-pair", tBranchSharedTrunkIds.get(dp.negativeNet));
+      const isLiftingPair = liftedTarget > pureDeskewTarget + 1;
+      const actionsStartLen = actions.length;
+      const actP = liftedTarget - pDly > skewTol ? tuneSingleNet(dp.positiveNet, liftedTarget, "diff-intra-pair", tBranchSharedTrunkIds.get(dp.positiveNet)) : null;
+      const actN = liftedTarget - nDly > skewTol ? tuneSingleNet(dp.negativeNet, liftedTarget, "diff-intra-pair", tBranchSharedTrunkIds.get(dp.negativeNet)) : null;
+      if (isLiftingPair) {
+        const newP = projectedDelayByNet.get(dp.positiveNet) ?? pDly;
+        const newN = projectedDelayByNet.get(dp.negativeNet) ?? nDly;
+        const newSkew = Math.abs(newP - newN);
+        const maxAcceptableSkew = Math.max(baselineSkew + 0.5, profile.maxDiffIntraPairSkewPs * 0.65);
+        if (newSkew > maxAcceptableSkew) {
+          for (const act of [actP, actN]) {
+            if (!act)
+              continue;
+            for (const rep of act.replacements) {
+              rollbackReplacement(rep, trackById.get(rep.removedTrackId));
+            }
+          }
+          actions.length = actionsStartLen;
+          projectedDelayByNet.set(dp.positiveNet, pDly);
+          projectedDelayByNet.set(dp.negativeNet, nDly);
+          if (pureDeskewTarget - pDly > skewTol) {
+            tuneSingleNet(dp.positiveNet, pureDeskewTarget, "diff-intra-pair", tBranchSharedTrunkIds.get(dp.positiveNet));
+          }
+          if (pureDeskewTarget - nDly > skewTol) {
+            tuneSingleNet(dp.negativeNet, pureDeskewTarget, "diff-intra-pair", tBranchSharedTrunkIds.get(dp.negativeNet));
+          }
+        }
       }
     }
     for (const lane of audit.byteLaneAudits) {
@@ -3331,6 +3507,35 @@ function showPcb(mode, btn) {
     setStatus("\u6B63\u5728\u901A\u8FC7\u539F\u5B50\u547D\u4EE4\u7EC4\u5199\u56DE\u86C7\u5F62\u7ED5\u7EBF\u5E76\u540C\u6B65\u5DEE\u5206\u5BF9/\u7B49\u957F\u7EC4\u89C4\u5219...", "info");
     let groupId = null;
     try {
+      const allExistingLines = await eda.pcb_PrimitiveLine.getAll().catch(() => []);
+      const plannedDeleteIds = /* @__PURE__ */ new Set();
+      for (const act of state.plan.actions) {
+        for (const rep of act.replacements) plannedDeleteIds.add(rep.removedTrackId);
+      }
+      const existingByNetLayer = /* @__PURE__ */ new Map();
+      for (const l of allExistingLines || []) {
+        const id = String(l.getState_PrimitiveId());
+        if (plannedDeleteIds.has(id)) continue;
+        const key = `${String(l.getState_Net() || "")}::${Number(l.getState_Layer())}`;
+        const arr = existingByNetLayer.get(key) ?? [];
+        arr.push({
+          id,
+          sx: Number(l.getState_StartX()),
+          sy: Number(l.getState_StartY()),
+          ex: Number(l.getState_EndX()),
+          ey: Number(l.getState_EndY()),
+          w: Number(l.getState_LineWidth()),
+          consumed: false
+        });
+        existingByNetLayer.set(key, arr);
+      }
+      const ptDist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+      const isSameDirCollinear = (ax, ay, bx, by, cx, cy) => {
+        const v1x = bx - ax, v1y = by - ay, v2x = cx - bx, v2y = cy - by;
+        const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+        if (l1 < 0.05 || l2 < 0.05) return false;
+        return Math.abs(v1x * v2y - v1y * v2x) / (l1 * l2) < 2e-3 && (v1x * v2x + v1y * v2y) / (l1 * l2) > 0.998;
+      };
       if (typeof eda.pcb_Document.beginCommandGroup === "function") {
         const res = await eda.pcb_Document.beginCommandGroup("DDR_TUNER_SERPENTINE_APPLY");
         groupId = typeof res === "string" ? res : res?.groupId ?? null;
@@ -3338,7 +3543,57 @@ function showPcb(mode, btn) {
       for (const act of state.plan.actions) {
         for (const rep of act.replacements) {
           await eda.pcb_PrimitiveLine.delete([rep.removedTrackId]);
-          for (const seg of rep.newSegments) {
+          const segs = rep.newSegments.map((s) => ({ start: { ...s.start }, end: { ...s.end } }));
+          const neighbors = existingByNetLayer.get(`${rep.net}::${rep.layer}`) ?? [];
+          if (segs.length > 0 && neighbors.length > 0) {
+            let extended = true;
+            while (extended) {
+              extended = false;
+              const first = segs[0];
+              for (const nb of neighbors) {
+                if (nb.consumed || Math.abs(nb.w - rep.lineWidthMil) > 0.6) continue;
+                if (ptDist(nb.ex, nb.ey, first.start.x, first.start.y) < 0.5 && isSameDirCollinear(nb.sx, nb.sy, first.start.x, first.start.y, first.end.x, first.end.y)) {
+                  if (await eda.pcb_PrimitiveLine.delete([nb.id])) {
+                    nb.consumed = true;
+                    first.start = { x: nb.sx, y: nb.sy };
+                    extended = true;
+                    break;
+                  }
+                } else if (ptDist(nb.sx, nb.sy, first.start.x, first.start.y) < 0.5 && isSameDirCollinear(nb.ex, nb.ey, first.start.x, first.start.y, first.end.x, first.end.y)) {
+                  if (await eda.pcb_PrimitiveLine.delete([nb.id])) {
+                    nb.consumed = true;
+                    first.start = { x: nb.ex, y: nb.ey };
+                    extended = true;
+                    break;
+                  }
+                }
+              }
+            }
+            extended = true;
+            while (extended) {
+              extended = false;
+              const last = segs[segs.length - 1];
+              for (const nb of neighbors) {
+                if (nb.consumed || Math.abs(nb.w - rep.lineWidthMil) > 0.6) continue;
+                if (ptDist(nb.sx, nb.sy, last.end.x, last.end.y) < 0.5 && isSameDirCollinear(last.start.x, last.start.y, last.end.x, last.end.y, nb.ex, nb.ey)) {
+                  if (await eda.pcb_PrimitiveLine.delete([nb.id])) {
+                    nb.consumed = true;
+                    last.end = { x: nb.ex, y: nb.ey };
+                    extended = true;
+                    break;
+                  }
+                } else if (ptDist(nb.ex, nb.ey, last.end.x, last.end.y) < 0.5 && isSameDirCollinear(last.start.x, last.start.y, last.end.x, last.end.y, nb.sx, nb.sy)) {
+                  if (await eda.pcb_PrimitiveLine.delete([nb.id])) {
+                    nb.consumed = true;
+                    last.end = { x: nb.sx, y: nb.sy };
+                    extended = true;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+          for (const seg of segs) {
             await eda.pcb_PrimitiveLine.create(
               rep.net,
               rep.layer,
@@ -3364,6 +3619,8 @@ function showPcb(mode, btn) {
         await eda.pcb_Document.commitCommandGroup(groupId);
         groupId = null;
       }
+      await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {
+      });
       const afterSnap = await extractCurrentPcbSnapshot();
       const afterAudit = auditDdrPcb(afterSnap, { standard: getSelectedStandard() });
       state.afterSnapshot = afterSnap;

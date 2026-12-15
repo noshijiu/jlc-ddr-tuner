@@ -82,7 +82,11 @@ export class LayerObstacleMap {
     }
 
     for (const k of snapshot.keepouts) {
-      // Rule types 5 (keepout routing) or empty (generic keepout)
+      // Only treat NO_WIRES (5) or untyped legacy keepouts as routing obstacles;
+      // NO_POURS (7) / NO_COMPONENTS (2) / FOLLOW_REGION_RULE (9) allow signal routing!
+      const blocksRouting =
+        !k.ruleTypes || k.ruleTypes.length === 0 || k.ruleTypes.includes(5);
+      if (!blocksRouting) continue;
       this.keepouts.push({
         layer: k.layer,
         polygon: k.polygon,
@@ -132,12 +136,25 @@ export class LayerObstacleMap {
     lineWidth: number,
     minClearanceMil: number,
     ignoredTrackId?: string,
+    originalTrack?: { start: Point2D; end: Point2D },
   ): boolean {
     const hw = lineWidth / 2;
     const layerSegs = this.segmentsByLayer.get(layer) ?? [];
 
+    const isUnchangedBaselineStub = (seg: { start: Point2D; end: Point2D }): boolean => {
+      if (!originalTrack) return false;
+      const d1 = pointToSegmentDistance(seg.start, originalTrack.start, originalTrack.end).distance;
+      const d2 = pointToSegmentDistance(seg.end, originalTrack.start, originalTrack.end).distance;
+      return d1 < 0.35 && d2 < 0.35;
+    };
+
     for (let sIdx = 0; sIdx < segments.length; sIdx++) {
       const seg = segments[sIdx];
+      // Unchanged collinear lead-in/lead-out segments that lie strictly on the original straight track
+      // introduce zero new clearance violations (critical for dense BGA escape tracks!).
+      if (segments.length >= 3 && (sIdx === 0 || sIdx === segments.length - 1) && isUnchangedBaselineStub(seg)) {
+        continue;
+      }
       const segBox = segmentBBox(seg.start, seg.end, hw + minClearanceMil);
 
       // 1. Keep inside board outline with 15 mil edge margin (if outline exists)

@@ -32,6 +32,13 @@ export function auditReferencePlanes(
 
   const keepoutsByLayer = new Map<number, PcbKeepoutRegion[]>();
   for (const k of snapshot.keepouts) {
+    // Only keepouts that carve out pours/planes (NO_POURS=7, NO_INNER_ELECTRICAL_LAYERS=8, or untyped)
+    const blocksPlane =
+      !k.ruleTypes ||
+      k.ruleTypes.length === 0 ||
+      k.ruleTypes.includes(7) ||
+      k.ruleTypes.includes(8);
+    if (!blocksPlane) continue;
     const arr = keepoutsByLayer.get(k.layer) ?? [];
     arr.push(k);
     keepoutsByLayer.set(k.layer, arr);
@@ -50,13 +57,27 @@ export function auditReferencePlanes(
     const model = layerPhysics.get(tr.layer);
     if (!model || model.referenceLayerIds.length === 0) continue;
 
-    // Pick best reference layer: prefer an adjacent reference layer that actually has GND pours or any pours
-    let refLayer = model.referenceLayerIds[0];
-    for (const cand of model.referenceLayerIds) {
+    // Pick best reference plane layer:
+    // Prefer an adjacent inner plane layer (>= 15) with GND pours, then any inner layer with pours,
+    // then any reference layer with GND pours. Never blame an outer signal layer (L1/L2) when an inner plane exists.
+    const innerCands = model.referenceLayerIds.filter((id) => id >= 15);
+    const orderedCands = innerCands.length > 0 ? innerCands : model.referenceLayerIds;
+    let refLayer = orderedCands[0];
+    let pickedGnd = false;
+    for (const cand of orderedCands) {
       const pours = poursByLayer.get(cand) ?? [];
       if (pours.some((p) => isGndNet(p.net))) {
         refLayer = cand;
+        pickedGnd = true;
         break;
+      }
+    }
+    if (!pickedGnd) {
+      for (const cand of orderedCands) {
+        if ((poursByLayer.get(cand) ?? []).length > 0) {
+          refLayer = cand;
+          break;
+        }
       }
     }
 

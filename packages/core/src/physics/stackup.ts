@@ -192,39 +192,57 @@ export function buildLayerPhysicsModels(
   const hasObservedInner = (observedCopperLayers ?? []).some((id) => id >= 15 && id <= 44);
   const observedInnerCount = (observedCopperLayers ?? []).filter((id) => id >= 15 && id <= 44).length;
 
-  // Detect unconfigured placeholder dielectric stackups returned by freshly switched 4L/6L JLCEDA Pro boards
-  // (e.g. Top->Inner1 = 59.45 mil default 2L core and Inner1->Inner2 = 0.465 mil placeholder).
+  // Detect unconfigured placeholder or zero-thickness dielectric stackups returned by
+  // freshly switched 4L/6L/8L JLCEDA Pro boards or KiCad-imported projects.
   const dielectricLayers = sorted.filter((l) => l.kind === 'dielectric');
   const hasPlaceholderDielectric =
     copperLayers.length >= 4 &&
-    dielectricLayers.some((d) => d.thicknessMil > 0 && d.thicknessMil < 1.5);
+    (dielectricLayers.length === 0 ||
+      dielectricLayers.every((d) => d.thicknessMil <= 0) ||
+      dielectricLayers.some((d) => d.thicknessMil > 0 && d.thicknessMil < 1.5));
 
   if (
     copperLayers.length === 0 ||
     (copperLayers.length <= 2 && hasObservedInner) ||
     hasPlaceholderDielectric
   ) {
+    const is8Layer =
+      copperLayers.length >= 8 ||
+      observedInnerCount >= 5 ||
+      (observedCopperLayers ?? []).some((id) => id >= 19);
     const is6Layer =
-      copperLayers.length >= 6 ||
-      observedInnerCount >= 3 ||
-      (observedCopperLayers ?? []).some((id) => id >= 17);
-    const wTop = nominalWidthByLayer?.get(1) ?? (is6Layer ? 8.5 : 7.0);
-    const wBot = nominalWidthByLayer?.get(2) ?? (is6Layer ? 8.5 : 7.0);
-    const fallback: LayerPhysicsModel[] = is6Layer
+      !is8Layer &&
+      (copperLayers.length >= 6 ||
+        observedInnerCount >= 3 ||
+        (observedCopperLayers ?? []).some((id) => id >= 17));
+    const wTop = nominalWidthByLayer?.get(1) ?? (is8Layer ? 5.5 : is6Layer ? 8.5 : 7.0);
+    const wBot = nominalWidthByLayer?.get(2) ?? (is8Layer ? 5.5 : is6Layer ? 8.5 : 7.0);
+    const fallback: LayerPhysicsModel[] = is8Layer
       ? [
-          buildSingleModel(1, 'TopLayer (JLC 6L-3313)', 'microstrip', [15], 3.8, undefined, 1.378, 4.1, wTop),
-          buildSingleModel(15, 'InnerLayer1_GND', 'stripline', [1, 16], 3.8, 5.2, 0.689, 4.1, 5.5),
-          buildSingleModel(16, 'InnerLayer2_SIG', 'stripline', [15, 17], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(16) ?? 6.0),
-          buildSingleModel(17, 'InnerLayer3_GND', 'stripline', [16, 18], 4.5, 5.2, 0.689, 4.1, 5.5),
-          buildSingleModel(18, 'InnerLayer4_PWR', 'stripline', [17, 2], 5.2, 3.8, 0.689, 4.1, 5.5),
-          buildSingleModel(2, 'BottomLayer (JLC 6L-3313)', 'microstrip', [18], 3.8, undefined, 1.378, 4.1, wBot),
+          buildSingleModel(1, 'TopLayer (JLC 8L-3313)', 'microstrip', [15], 3.3, undefined, 1.378, 4.1, wTop),
+          buildSingleModel(15, 'InnerLayer1_GND', 'stripline', [1, 16], 3.3, 4.2, 0.689, 4.1, nominalWidthByLayer?.get(15) ?? 4.5),
+          buildSingleModel(16, 'InnerLayer2_SIG/PWR', 'stripline', [15, 17], 4.2, 4.2, 0.689, 4.1, nominalWidthByLayer?.get(16) ?? 4.5),
+          buildSingleModel(17, 'InnerLayer3_SIG', 'stripline', [15, 18], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(17) ?? 4.5),
+          buildSingleModel(18, 'InnerLayer4_GND', 'stripline', [17, 19], 4.5, 5.2, 0.689, 4.1, nominalWidthByLayer?.get(18) ?? 4.5),
+          buildSingleModel(19, 'InnerLayer5_SIG', 'stripline', [18, 20], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(19) ?? 4.5),
+          buildSingleModel(20, 'InnerLayer6_GND', 'stripline', [19, 2], 4.2, 3.3, 0.689, 4.1, nominalWidthByLayer?.get(20) ?? 4.5),
+          buildSingleModel(2, 'BottomLayer (JLC 8L-3313)', 'microstrip', [20], 3.3, undefined, 1.378, 4.1, wBot),
         ]
-      : [
-          buildSingleModel(1, 'TopLayer (JLC 4L-7628)', 'microstrip', [15], 4.5, undefined, 1.378, 4.2, wTop),
-          buildSingleModel(15, 'InnerLayer1_GND', 'stripline', [1, 16], 4.5, 47.0, 0.689, 4.2, 5.5),
-          buildSingleModel(16, 'InnerLayer2_PWR', 'stripline', [15, 2], 47.0, 4.5, 0.689, 4.2, 5.5),
-          buildSingleModel(2, 'BottomLayer (JLC 4L-7628)', 'microstrip', [16], 4.5, undefined, 1.378, 4.2, wBot),
-        ];
+      : is6Layer
+        ? [
+            buildSingleModel(1, 'TopLayer (JLC 6L-3313)', 'microstrip', [15], 3.8, undefined, 1.378, 4.1, wTop),
+            buildSingleModel(15, 'InnerLayer1_GND', 'stripline', [1, 16], 3.8, 5.2, 0.689, 4.1, nominalWidthByLayer?.get(15) ?? 5.5),
+            buildSingleModel(16, 'InnerLayer2_SIG', 'stripline', [15, 17], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(16) ?? 6.0),
+            buildSingleModel(17, 'InnerLayer3_GND', 'stripline', [16, 18], 4.5, 5.2, 0.689, 4.1, nominalWidthByLayer?.get(17) ?? 5.5),
+            buildSingleModel(18, 'InnerLayer4_PWR', 'stripline', [17, 2], 5.2, 3.8, 0.689, 4.1, nominalWidthByLayer?.get(18) ?? 5.5),
+            buildSingleModel(2, 'BottomLayer (JLC 6L-3313)', 'microstrip', [18], 3.8, undefined, 1.378, 4.1, wBot),
+          ]
+        : [
+            buildSingleModel(1, 'TopLayer (JLC 4L-3313)', 'microstrip', [15], 3.9, undefined, 1.378, 4.2, wTop),
+            buildSingleModel(15, 'InnerLayer1_GND', 'stripline', [16], 3.9, 47.0, 0.689, 4.2, nominalWidthByLayer?.get(15) ?? 5.5),
+            buildSingleModel(16, 'InnerLayer2_PWR', 'stripline', [15], 47.0, 3.9, 0.689, 4.2, nominalWidthByLayer?.get(16) ?? 5.5),
+            buildSingleModel(2, 'BottomLayer (JLC 4L-3313)', 'microstrip', [16], 3.9, undefined, 1.378, 4.2, wBot),
+          ];
     for (const m of fallback) models.set(m.layerId, m);
     return models;
   }

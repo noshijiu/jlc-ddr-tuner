@@ -61,14 +61,33 @@ export function planDdrTuning(
 
     return snapshot.tracks
       .filter((t) => {
-        if (t.net !== net || t.isArc || t.locked || usedTrackIds.has(t.id)) return false;
+        if (t.isArc || t.locked || usedTrackIds.has(t.id)) return false;
         if (allowedIds && !allowedIds.has(t.id)) return false;
-        if (onRouteIds.size > 0 && !onRouteIds.has(t.id)) return false;
-        return dist2D(t.start, t.end) >= 55;
+        // Support XNET tracks whose physical segment belongs to a bridged series-resistor net
+        const belongsToNet = onRouteIds.size > 0 ? onRouteIds.has(t.id) : t.net === net;
+        if (!belongsToNet) return false;
+        return dist2D(t.start, t.end) >= 35;
       })
       .sort((a, b) => dist2D(b.start, b.end) - dist2D(a.start, a.end));
   };
 
+  const rollbackReplacement = (rep: SerpentineReplacement, originalTrack?: PcbTrackSegment) => {
+    usedTrackIds.delete(rep.removedTrackId);
+    rep.newSegments.forEach((_, idx) => {
+      obstacleMap.removeTrackById(rep.layer, `${rep.removedTrackId}_serp_${idx}`);
+    });
+    if (originalTrack) {
+      obstacleMap.addTrackSegment(
+        originalTrack.id,
+        originalTrack.net,
+        originalTrack.layer,
+        originalTrack.start,
+        originalTrack.end,
+        originalTrack.width,
+      );
+    }
+  };
+  const trackById = new Map(snapshot.tracks.map((t) => [t.id, t]));
   const commitReplacement = (rep: SerpentineReplacement) => {
     usedTrackIds.add(rep.removedTrackId);
     obstacleMap.removeTrackById(rep.layer, rep.removedTrackId);
@@ -196,12 +215,16 @@ export function planDdrTuning(
       const pD = projectedDelayByNet.get(clkPair.positiveNet) ?? clkPair.positiveDelayPs;
       const nD = projectedDelayByNet.get(clkPair.negativeNet) ?? clkPair.negativeDelayPs;
       let baseTarget = Math.max(pD, nD);
-      const maxAddrDelay = Math.max(
-        ...audit.addrCmdAudit.members.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs),
-        baseTarget,
-      );
-      if (maxAddrDelay - baseTarget > profile.maxAddrCmdToClkSkewPs * 0.7) {
-        baseTarget = Number((maxAddrDelay - profile.maxAddrCmdToClkSkewPs * 0.25).toFixed(2));
+      const memberDelays = audit.addrCmdAudit.members.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs);
+      const maxAddrDelay = Math.max(...memberDelays, baseTarget);
+      const minAddrDelay = Math.min(...memberDelays, baseTarget);
+      // Only lift CLK upward if a member actually approaches/exceeds +limit, and avoid stranding shorter members
+      if (maxAddrDelay - baseTarget > profile.maxAddrCmdToClkSkewPs * 0.85) {
+        let candidateTarget = maxAddrDelay - profile.maxAddrCmdToClkSkewPs * 0.25;
+        if (minAddrDelay < baseTarget - profile.maxAddrCmdToClkSkewPs * 0.5) {
+          candidateTarget = Math.min(candidateTarget, (minAddrDelay + maxAddrDelay) / 2);
+        }
+        baseTarget = Number(Math.max(baseTarget, candidateTarget).toFixed(2));
       }
       liftedPairTargets.set(clkPair.pairName, baseTarget);
     }
@@ -216,12 +239,15 @@ export function planDdrTuning(
     const pD = projectedDelayByNet.get(dp.positiveNet) ?? dp.positiveDelayPs;
     const nD = projectedDelayByNet.get(dp.negativeNet) ?? dp.negativeDelayPs;
     let baseTarget = Math.max(pD, nD);
-    const maxMemberDelay = Math.max(
-      ...lane.memberNets.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs),
-      baseTarget,
-    );
-    if (maxMemberDelay - baseTarget > profile.maxIntraByteSkewPs * 0.65) {
-      baseTarget = Number((maxMemberDelay - profile.maxIntraByteSkewPs * 0.25).toFixed(2));
+    const memberDelays = lane.memberNets.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs);
+    const maxMemberDelay = Math.max(...memberDelays, baseTarget);
+    const minMemberDelay = Math.min(...memberDelays, baseTarget);
+    if (maxMemberDelay - baseTarget > profile.maxIntraByteSkewPs * 0.85) {
+      let candidateTarget = maxMemberDelay - profile.maxIntraByteSkewPs * 0.25;
+      if (minMemberDelay < baseTarget - profile.maxIntraByteSkewPs * 0.5) {
+        candidateTarget = Math.min(candidateTarget, (minMemberDelay + maxMemberDelay) / 2);
+      }
+      baseTarget = Number(Math.max(baseTarget, candidateTarget).toFixed(2));
     }
     liftedPairTargets.set(dp.pairName, baseTarget);
   }
@@ -229,14 +255,49 @@ export function planDdrTuning(
   for (const dp of audit.diffPairAudits) {
     const pDly = projectedDelayByNet.get(dp.positiveNet) ?? dp.positiveDelayPs;
     const nDly = projectedDelayByNet.get(dp.negativeNet) ?? dp.negativeDelayPs;
-    const target = liftedPairTargets.get(dp.pairName) ?? Math.max(pDly, nDly);
+    const baselineSkew = Math.abs(pDly - nDly);
+    const pureDeskewTarget = Math.max(pDly, nDly);
+    const liftedTarget = liftedPairTargets.get(dp.pairName) ?? pureDeskewTarget;
     const skewTol = Math.min(profile.maxDiffIntraPairSkewPs * 0.5, 2.5);
+    const isLiftingPair = liftedTarget > pureDeskewTarget + 1.0;
 
-    if (target - pDly > skewTol) {
-      tuneSingleNet(dp.positiveNet, target, 'diff-intra-pair', tBranchSharedTrunkIds.get(dp.positiveNet));
-    }
-    if (target - nDly > skewTol) {
-      tuneSingleNet(dp.negativeNet, target, 'diff-intra-pair', tBranchSharedTrunkIds.get(dp.negativeNet));
+    const actionsStartLen = actions.length;
+    const actP =
+      liftedTarget - pDly > skewTol
+        ? tuneSingleNet(dp.positiveNet, liftedTarget, 'diff-intra-pair', tBranchSharedTrunkIds.get(dp.positiveNet))
+        : null;
+    const actN =
+      liftedTarget - nDly > skewTol
+        ? tuneSingleNet(dp.negativeNet, liftedTarget, 'diff-intra-pair', tBranchSharedTrunkIds.get(dp.negativeNet))
+        : null;
+
+    // Atomic Differential Pair Invariant:
+    // If a symmetric pair lift succeeded on one leg but was blocked on the partner leg (worsening intra-pair skew!),
+    // roll back the asymmetric lift and fall back to pure intra-pair de-skew so diff skew NEVER degrades.
+    if (isLiftingPair) {
+      const newP = projectedDelayByNet.get(dp.positiveNet) ?? pDly;
+      const newN = projectedDelayByNet.get(dp.negativeNet) ?? nDly;
+      const newSkew = Math.abs(newP - newN);
+      const maxAcceptableSkew = Math.max(baselineSkew + 0.5, profile.maxDiffIntraPairSkewPs * 0.65);
+      if (newSkew > maxAcceptableSkew) {
+        for (const act of [actP, actN]) {
+          if (!act) continue;
+          for (const rep of act.replacements) {
+            rollbackReplacement(rep, trackById.get(rep.removedTrackId));
+          }
+        }
+        actions.length = actionsStartLen;
+        projectedDelayByNet.set(dp.positiveNet, pDly);
+        projectedDelayByNet.set(dp.negativeNet, nDly);
+
+        // Retry pure intra-pair de-skew ONLY (match shorter leg up to longer leg)
+        if (pureDeskewTarget - pDly > skewTol) {
+          tuneSingleNet(dp.positiveNet, pureDeskewTarget, 'diff-intra-pair', tBranchSharedTrunkIds.get(dp.positiveNet));
+        }
+        if (pureDeskewTarget - nDly > skewTol) {
+          tuneSingleNet(dp.negativeNet, pureDeskewTarget, 'diff-intra-pair', tBranchSharedTrunkIds.get(dp.negativeNet));
+        }
+      }
     }
   }
 

@@ -164,17 +164,36 @@ export function solveSerpentineForTrack(
   const segLen = dist2D(track.start, track.end);
   const { tuning } = options.profile;
   const lineW = Math.max(track.width, 3);
-  // Half-cycle pitch must keep adjacent parallel vertical legs at least pitchMultiplier * W apart
-  const minHalfPitch = Math.max(lineW * tuning.meanderPitchMultiplier, lineW + tuning.minClearanceMil * 2.2);
-  const leadMargin = Math.min(tuning.preferredEndMarginMil, segLen * 0.15);
-  const usableLen = segLen - 2 * leadMargin;
+  const delayPerMil = options.layerModel?.propagationDelayPsPerMil ?? 0.165;
 
-  if (usableLen < minHalfPitch * 1.05 || options.targetAddedLengthMil < 3) {
+  if (options.targetAddedLengthMil < 3) {
     return null;
   }
 
-  const maxBumps = Math.min(28, Math.floor(usableLen / minHalfPitch));
-  if (maxBumps < 1) return null;
+  // Two-tier search: first enforce full preferred low-crosstalk clearance;
+  // on dense BGA boards where full clearance is completely blocked, gracefully fall back to DRC-safe tight spacing.
+  const tightClearance = Math.max(4.5, Math.min(tuning.minClearanceMil, lineW * 0.9));
+  const clearanceTiers: Array<{
+    clearanceMil: number;
+    pitchMult: number;
+    minAmpMil: number;
+    leadRatio: number;
+  }> = [
+    {
+      clearanceMil: tuning.minClearanceMil,
+      pitchMult: tuning.meanderPitchMultiplier,
+      minAmpMil: tuning.minAmplitudeMil,
+      leadRatio: 0.15,
+    },
+  ];
+  if (tightClearance < tuning.minClearanceMil - 0.4) {
+    clearanceTiers.push({
+      clearanceMil: tightClearance,
+      pitchMult: Math.max(2.3, tuning.meanderPitchMultiplier * 0.8),
+      minAmpMil: Math.min(tuning.minAmplitudeMil, Math.max(6, lineW * 1.35)),
+      leadRatio: 0.10,
+    });
+  }
 
   const modes: MeanderMode[] = ['symmetric', 'positive', 'negative'];
   let best: {
@@ -188,120 +207,136 @@ export function solveSerpentineForTrack(
     score: number;
   } | null = null;
 
-  const delayPerMil = options.layerModel?.propagationDelayPsPerMil ?? 0.165;
+  for (const tier of clearanceTiers) {
+    const minHalfPitch = Math.max(lineW * tier.pitchMult, lineW + tier.clearanceMil * 2.1);
+    const leadMargin = Math.min(tuning.preferredEndMarginMil, segLen * tier.leadRatio);
+    const usableLen = segLen - 2 * leadMargin;
 
-  for (const mode of modes) {
-    // Try bump counts from smallest feasible up to maxBumps
-    for (let n = 1; n <= maxBumps; n++) {
-      // Spread bumps cleanly across usableLen, keeping halfPitch between minHalfPitch and 2.5*minHalfPitch
-      const halfPitch = Math.min(minHalfPitch * 1.8, usableLen / n);
-      if (halfPitch < minHalfPitch * 0.99) continue;
+    if (usableLen < minHalfPitch * 1.02) continue;
 
-      // Analytical initial guess for amplitude A:
-      // added ≈ n * (2*A - 4*c*(2 - sqrt(2))) with c ≈ chamferRatio*A => added ≈ n * A * (2 - 4*r*(2 - sqrt(2)))
-      const kFactor = 2 - 4 * tuning.chamferRatio * (2 - Math.SQRT2);
-      const exactAmp = options.targetAddedLengthMil / (n * Math.max(0.8, kFactor));
+    const maxBumps = Math.min(28, Math.floor(usableLen / minHalfPitch));
+    if (maxBumps < 1) continue;
 
-      // Test exact amplitude (if within bounds) and clamped amplitudes down to minAmplitudeMil
-      const ampCandidates: number[] = [];
-      if (exactAmp >= tuning.minAmplitudeMil && exactAmp <= tuning.maxAmplitudeMil) {
-        ampCandidates.push(exactAmp);
-      }
-      if (exactAmp > tuning.maxAmplitudeMil) {
-        ampCandidates.push(tuning.maxAmplitudeMil);
-      }
-      // Fallback smaller amplitudes in case obstacles constrain full height
-      for (const scale of [0.85, 0.7, 0.55, 0.4]) {
-        const a = Math.min(exactAmp, tuning.maxAmplitudeMil) * scale;
-        if (a >= tuning.minAmplitudeMil) ampCandidates.push(a);
-      }
+    for (const mode of modes) {
+      // Try bump counts from smallest feasible up to maxBumps
+      for (let n = 1; n <= maxBumps; n++) {
+        // Spread bumps cleanly across usableLen, keeping halfPitch between minHalfPitch and 1.8*minHalfPitch
+        const halfPitch = Math.min(minHalfPitch * 1.8, usableLen / n);
+        if (halfPitch < minHalfPitch * 0.99) continue;
 
-      for (const rawAmp of ampCandidates) {
-        // Refine amplitude with 3 Newton/secant iterations so geometric addedLength matches target within <0.2 mil
-        let amp = rawAmp;
-        let gen = generateChamferedSerpentinePoints(
-          track.start,
-          track.end,
-          n,
-          amp,
-          halfPitch,
-          tuning.chamferRatio,
-          mode,
-          leadMargin,
-        );
+        // Analytical initial guess for amplitude A:
+        // added ≈ n * (2*A - 4*c*(2 - sqrt(2))) with c ≈ chamferRatio*A => added ≈ n * A * (2 - 4*r*(2 - sqrt(2)))
+        const kFactor = 2 - 4 * tuning.chamferRatio * (2 - Math.SQRT2);
+        const exactAmp = options.targetAddedLengthMil / (n * Math.max(0.8, kFactor));
 
-        if (rawAmp === exactAmp && gen.addedLengthMil > 0.1) {
-          for (let it = 0; it < 3; it++) {
-            const err = options.targetAddedLengthMil - gen.addedLengthMil;
-            if (Math.abs(err) < 0.25) break;
-            amp = Math.max(
-              tuning.minAmplitudeMil,
-              Math.min(tuning.maxAmplitudeMil, amp + err / (n * Math.max(0.8, kFactor))),
-            );
-            gen = generateChamferedSerpentinePoints(
-              track.start,
-              track.end,
-              n,
-              amp,
-              halfPitch,
-              tuning.chamferRatio,
+        // Test exact amplitude (if within bounds) and clamped amplitudes down to tier.minAmpMil
+        const ampCandidates: number[] = [];
+        if (exactAmp >= tier.minAmpMil && exactAmp <= tuning.maxAmplitudeMil) {
+          ampCandidates.push(exactAmp);
+        }
+        if (exactAmp > tuning.maxAmplitudeMil) {
+          ampCandidates.push(tuning.maxAmplitudeMil);
+        }
+        // Fallback smaller amplitudes in case obstacles constrain full height
+        for (const scale of [0.85, 0.7, 0.55, 0.4, 0.25]) {
+          const a = Math.min(exactAmp, tuning.maxAmplitudeMil) * scale;
+          if (a >= tier.minAmpMil) ampCandidates.push(a);
+        }
+        if (ampCandidates.length === 0 && exactAmp >= tier.minAmpMil * 0.75) {
+          ampCandidates.push(tier.minAmpMil);
+        }
+
+        for (const rawAmp of ampCandidates) {
+          // Refine amplitude with 3 Newton/secant iterations so geometric addedLength matches target within <0.2 mil
+          let amp = rawAmp;
+          let gen = generateChamferedSerpentinePoints(
+            track.start,
+            track.end,
+            n,
+            amp,
+            halfPitch,
+            tuning.chamferRatio,
+            mode,
+            leadMargin,
+          );
+
+          if (rawAmp === exactAmp && gen.addedLengthMil > 0.1) {
+            for (let it = 0; it < 3; it++) {
+              const err = options.targetAddedLengthMil - gen.addedLengthMil;
+              if (Math.abs(err) < 0.25) break;
+              amp = Math.max(
+                tier.minAmpMil,
+                Math.min(tuning.maxAmplitudeMil, amp + err / (n * Math.max(0.8, kFactor))),
+              );
+              gen = generateChamferedSerpentinePoints(
+                track.start,
+                track.end,
+                n,
+                amp,
+                halfPitch,
+                tuning.chamferRatio,
+                mode,
+                leadMargin,
+              );
+            }
+          }
+
+          if (gen.addedLengthMil < 2) continue;
+          // Never overshoot target by more than 4 mil
+          if (gen.addedLengthMil > options.targetAddedLengthMil + 4) continue;
+
+          const segments: Array<{ start: Point2D; end: Point2D }> = [];
+          for (let i = 0; i < gen.points.length - 1; i++) {
+            segments.push({ start: gen.points[i], end: gen.points[i + 1] });
+          }
+
+          const clear = obstacleMap.isPolylineClear(
+            track.net,
+            track.layer,
+            segments,
+            lineW,
+            tier.clearanceMil,
+            track.id,
+            { start: track.start, end: track.end },
+          );
+          if (!clear) continue;
+
+          // Score prefers:
+          // 1. Closest match to targetAddedLengthMil (minimizing remaining deficit)
+          // 2. Symmetric mode slight preference for balanced EMI
+          // 3. Moderate aspect ratio (avoid extreme tall thin spikes when fewer wider bumps work)
+          const deficit = Math.abs(options.targetAddedLengthMil - gen.addedLengthMil);
+          const modeBonus = mode === 'symmetric' ? 0 : 1.5;
+          const aspectPenalty = amp / Math.max(halfPitch, 1) > 2.2 ? 3.0 : 0;
+          const compactPenalty = n * 0.08;
+          const candidateScore = deficit + modeBonus + aspectPenalty + compactPenalty;
+
+          if (!best || candidateScore < best.score) {
+            best = {
               mode,
-              leadMargin,
-            );
+              meanderCount: n,
+              amplitude: amp,
+              halfPitch,
+              points: gen.points,
+              totalLengthMil: gen.totalLengthMil,
+              addedLengthMil: gen.addedLengthMil,
+              score: candidateScore,
+            };
+          }
+
+          // Fast exit if we found an exact obstacle-free symmetric solution
+          if (deficit < 0.8 && mode === 'symmetric') {
+            break;
           }
         }
-
-        if (gen.addedLengthMil < 2) continue;
-        // Never overshoot target by more than 4 mil
-        if (gen.addedLengthMil > options.targetAddedLengthMil + 4) continue;
-
-        const segments: Array<{ start: Point2D; end: Point2D }> = [];
-        for (let i = 0; i < gen.points.length - 1; i++) {
-          segments.push({ start: gen.points[i], end: gen.points[i + 1] });
-        }
-
-        const clear = obstacleMap.isPolylineClear(
-          track.net,
-          track.layer,
-          segments,
-          lineW,
-          tuning.minClearanceMil,
-          track.id,
-        );
-        if (!clear) continue;
-
-        // Score prefers:
-        // 1. Closest match to targetAddedLengthMil (minimizing remaining deficit)
-        // 2. Symmetric mode slight preference for balanced EMI
-        // 3. Moderate aspect ratio (avoid extreme tall thin spikes when fewer wider bumps work)
-        const deficit = Math.abs(options.targetAddedLengthMil - gen.addedLengthMil);
-        const modeBonus = mode === 'symmetric' ? 0 : 1.5;
-        const aspectPenalty = amp / Math.max(halfPitch, 1) > 2.2 ? 3.0 : 0;
-        const compactPenalty = n * 0.08;
-        const candidateScore = deficit + modeBonus + aspectPenalty + compactPenalty;
-
-        if (!best || candidateScore < best.score) {
-          best = {
-            mode,
-            meanderCount: n,
-            amplitude: amp,
-            halfPitch,
-            points: gen.points,
-            totalLengthMil: gen.totalLengthMil,
-            addedLengthMil: gen.addedLengthMil,
-            score: candidateScore,
-          };
-        }
-
-        // Fast exit if we found an exact obstacle-free symmetric solution
-        if (deficit < 0.8 && mode === 'symmetric') {
+        if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === 'symmetric') {
           break;
         }
       }
-      if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === 'symmetric') {
-        break;
-      }
     }
+
+    // If preferred clearance tier succeeded, do not degrade spacing to tight tier
+    if (best) break;
   }
 
   if (!best) return null;

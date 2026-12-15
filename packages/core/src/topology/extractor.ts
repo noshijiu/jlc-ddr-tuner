@@ -27,20 +27,42 @@ const SNAP_TOLERANCE_MIL = 2.0;
  */
 export function classifyDdrNet(rawNet: string): NetClassification {
   const net = rawNet.trim();
-  const upper = net.toUpperCase();
+  if (!net) return { net, groupKind: 'OTHER', isDdr: false };
 
-  // Ignore obvious power/ground/non-DDR nets
+  // Split hierarchical schematic sheet paths (e.g. "/DDR3/DRAM_DATA0", "/Zynq_B502_DDR/DDR_~{RAS}")
+  const slashIdx = net.lastIndexOf('/');
+  const sheetPath = slashIdx >= 0 ? net.slice(0, slashIdx).toUpperCase() : '';
+  const leafRaw = slashIdx >= 0 ? net.slice(slashIdx + 1) : net;
+  const sheetHasDdrContext = /(DDR[2345]?|LPDDR[345]?X?|DRAM\d*|SDRAM)/i.test(sheetPath);
+
+  // Normalize KiCad overbar syntax "~{RAS}" -> "RAS_N", "~{CS}" -> "CS_N", etc.
+  const leafNorm = leafRaw.replace(/~\{([^}]+)\}/g, '$1_N');
+  const upper = leafNorm.toUpperCase();
+
+  // Ignore obvious power/ground/reference/calibration/peripheral/FPGA-generic-IO nets
   if (
-    !net ||
     /^(GND|AGND|DGND|PGND|VSS|VDD|VDDQ|VTT|VPP|VCC|3V3|5V|1V2|1V35|1V5|1V8|2V5|NC|N\/C)$/i.test(upper) ||
-    /(^|_)(GND|VSS|VDD|VDDQ|VPP|VCC)(_|$)/i.test(upper)
+    /(^|_)(GND|VSS|VDD|VDDQ|VPP|VCC|VTT|VRN|VRP|ZQ\d*|ZQPAD)(_|$)/i.test(upper) ||
+    /^(IO_L\d+|SD\d+_|ETH_|USB_|SAI\d*_|ECSPI\d*_|UART\d*_|SPI\d*_|I2C\d*_|PS_CLK|PS_MIO|NET-\()/i.test(upper)
   ) {
     return { net, groupKind: 'OTHER', isDdr: false };
   }
 
-  // Strip optional DDR/DRAM prefix like DDR3_, DDR4_, DDR_, DRAM0_, LPDDR4_
-  const hasExplicitDdrPrefix = /(^|_)(DDR[2345]?|LPDDR[345]?X?|DRAM\d*|MEM)(_|\b)/i.test(upper);
-  const stripped = upper.replace(/^(LPDDR[345]?X?|DDR[2345]?|DRAM\d*|MEM)[_-]?/i, '');
+  // Exclude post-series-resistor termination stub nets like "DDR_A0_T", "DDR_RAS_N_T", "DDR_ODT_T"
+  // (they are automatically bridged into their parent XNET across the 2-pin series resistor!).
+  // Keep genuine differential "_T" clocks/strobes like "CK_T" / "DQS0_T".
+  if (/_T$/i.test(upper) && !/(?:DQS\d*|CLK\d*|CK\d*)_T$/i.test(upper)) {
+    return { net, groupKind: 'OTHER', isDdr: false };
+  }
+
+  // Strip optional DDR/DRAM prefix like DDR3_, DDR4_, DDR_, DRAM0_, LPDDR4_, PS_DDR_
+  const hasExplicitDdrPrefix =
+    sheetHasDdrContext ||
+    /(^|_)(DDR[2345]?|LPDDR[345]?X?|DRAM\d*|SDRAM|MEM)(_|\b)/i.test(upper);
+  const stripped = upper
+    .replace(/^(?:PS_)?(LPDDR[345]?X?|DDR[2345]?|DRAM\d*|SDRAM|MEM)[_-]?/i, '')
+    .replace(/^S(?=DQS\d*)/i, '')
+    .replace(/^SD(?=CLK\d*|CK\d*|BA\d|CKE\d*|WE)/i, '');
 
   // Helper to extract differential polarity
   const parseDiffPolarity = (s: string): { polarity?: 'P' | 'N'; base: string } => {
@@ -58,7 +80,7 @@ export function classifyDdrNet(rawNet: string): NetClassification {
     return { net, groupKind: 'VREF', isDdr: true };
   }
 
-  // 2. DQS differential strobe (e.g. DQS0_P, DQS0_N, LDQS_P, UDQS_N, DQS1+, DQS1-, DQS0_T, DQS0_C)
+  // 2. DQS differential strobe (e.g. DQS0_P, DQS0_N, LDQS_P, UDQS_N, DQS1+, DQS1-, SDQS0_P, DQS0_T, DQS0_C)
   const dqsMatch = stripped.match(/^(?:([LU])?DQS(\d*))(_?[PNTCB]|\+|-|#)?$/i);
   if (dqsMatch) {
     const lu = dqsMatch[1]?.toUpperCase();
@@ -83,7 +105,12 @@ export function classifyDdrNet(rawNet: string): NetClassification {
     };
   }
 
-  // 3. CLK differential clock (e.g. CLK_P, CLK_N, CK0_P, CK0_N, CK_T, CK_C, CLK0+, CLK0-)
+  // 2.5 Clock Enable variant "CK_E" / "CKE" (must come BEFORE CLK match!)
+  if (/^(?:CK_?E|CKE)(\d*)$/i.test(stripped) && (hasExplicitDdrPrefix || /^CKE\d*$/i.test(stripped))) {
+    return { net, groupKind: 'CTRL', isDdr: true };
+  }
+
+  // 3. CLK differential clock (e.g. CLK_P, CLK_N, CK0_P, CK0_N, CK_T, CK_C, CLK0+, CLK0-, SDCLK0_P)
   const clkMatch = stripped.match(/^(?:CLK|CK)(\d*)(_?[PNTCB]|\+|-|#)?$/i);
   if (clkMatch && (hasExplicitDdrPrefix || /^CK\d*(_?[PNTC]|\+|-|#)$/i.test(stripped))) {
     const idx = clkMatch[1] || '0';
@@ -141,13 +168,14 @@ export function classifyDdrNet(rawNet: string): NetClassification {
   }
 
   // 7. CMD / CTRL (RAS, CAS, WE, ACT, CS, CKE, ODT, RESET, PAR, ALERT)
-  const cmdMatch = /^(RAS|CAS|WE|ACT|PAR|ALERT)(?:_?[NB]|#)?$/i.test(stripped);
-  if (cmdMatch && (hasExplicitDdrPrefix || /^(RAS|CAS|ACT)/i.test(stripped))) {
+  // Supports active-low prefix "nRAS"/"N_RAS" as well as suffix "_N"/"_B"/"#"/"~{RAS}"
+  const cmdMatch = /^(?:N_?)?(RAS|CAS|WE|ACT|PAR|ALERT)(?:_?[NB]|#)?$/i.test(stripped);
+  if (cmdMatch && (hasExplicitDdrPrefix || /^(?:N_?)?(RAS|CAS|ACT)/i.test(stripped))) {
     return { net, groupKind: 'CMD', isDdr: true };
   }
 
-  const ctrlMatch = /^(CS|CKE|ODT|RST|RESET)(\d*)(?:_?[NB]|#)?$/i.test(stripped);
-  if (ctrlMatch && (hasExplicitDdrPrefix || /^(CKE|ODT)/i.test(stripped))) {
+  const ctrlMatch = /^(?:N_?)?(CS|CKE|ODT|RST|RESET)(\d*)(?:_?[NB]|#)?$/i.test(stripped);
+  if (ctrlMatch && (hasExplicitDdrPrefix || /^(?:CKE|ODT)/i.test(stripped))) {
     return { net, groupKind: 'CTRL', isDdr: true };
   }
 
@@ -606,28 +634,61 @@ export function extractDdrTopologies(snapshot: PcbSnapshot): {
     observedCopperLayers,
   );
 
-  // Index primitives by net
+  // Index ALL primitives by net (needed so Series-Resistor XNETs can seamlessly bridge secondary nets like DDR_A0_T)
   const tracksByNet = new Map<string, PcbTrackSegment[]>();
   const viasByNet = new Map<string, PcbVia[]>();
   const padsByNet = new Map<string, PcbPad[]>();
+  const padsByComp = new Map<string, PcbPad[]>();
 
   for (const t of snapshot.tracks) {
-    if (!netClasses.get(t.net)?.isDdr) continue;
+    if (!t.net) continue;
     const arr = tracksByNet.get(t.net) ?? [];
     arr.push(t);
     tracksByNet.set(t.net, arr);
   }
   for (const v of snapshot.vias) {
-    if (!netClasses.get(v.net)?.isDdr) continue;
+    if (!v.net) continue;
     const arr = viasByNet.get(v.net) ?? [];
     arr.push(v);
     viasByNet.set(v.net, arr);
   }
   for (const p of snapshot.pads) {
-    if (!netClasses.get(p.net)?.isDdr) continue;
-    const arr = padsByNet.get(p.net) ?? [];
-    arr.push(p);
-    padsByNet.set(p.net, arr);
+    if (p.net) {
+      const arr = padsByNet.get(p.net) ?? [];
+      arr.push(p);
+      padsByNet.set(p.net, arr);
+    }
+    if (p.componentDesignator) {
+      const arr = padsByComp.get(p.componentDesignator) ?? [];
+      arr.push(p);
+      padsByComp.set(p.componentDesignator, arr);
+    }
+  }
+
+  // Automatic Series-Resistor XNET Detection:
+  // If a DDR net touches a 2-pin resistor (R*) whose other pad connects to a non-power/non-GND/non-VTT
+  // secondary net leading to a DRAM/Controller IC (e.g. "/Zynq_B502_DDR/DDR_A0" --[R53]--> "/Zynq_B502_DDR/DDR_A0_T"),
+  // bridge both sides into a single XNET with a 1.5 ps resistor body delay!
+  const isPowerLikeNet = (n: string): boolean =>
+    !n || /(^|[/_])(GND|AGND|DGND|PGND|VSS|VDD|VDDQ|VTT|VPP|VCC|3V3|5V|1V2|1V35|1V5|1V8|2V5|VREF)([/_]|$)/i.test(n);
+
+  const xnetBridgesByNet = new Map<string, Array<{ partnerNet: string; padA: PcbPad; padB: PcbPad }>>();
+  for (const [des, compPads] of padsByComp) {
+    if (!/^R\d+/i.test(des) || compPads.length !== 2) continue;
+    const [p1, p2] = compPads;
+    if (!p1.net || !p2.net || p1.net === p2.net) continue;
+    if (isPowerLikeNet(p1.net) || isPowerLikeNet(p2.net)) continue;
+    const c1 = netClasses.get(p1.net);
+    const c2 = netClasses.get(p2.net);
+    if (c1?.isDdr && !c2?.isDdr) {
+      const arr = xnetBridgesByNet.get(p1.net) ?? [];
+      arr.push({ partnerNet: p2.net, padA: p1, padB: p2 });
+      xnetBridgesByNet.set(p1.net, arr);
+    } else if (c2?.isDdr && !c1?.isDdr) {
+      const arr = xnetBridgesByNet.get(p2.net) ?? [];
+      arr.push({ partnerNet: p1.net, padA: p2, padB: p1 });
+      xnetBridgesByNet.set(p2.net, arr);
+    }
   }
 
   const netAnalyses: NetTopologyAnalysis[] = [];
@@ -637,9 +698,20 @@ export function extractDdrTopologies(snapshot: PcbSnapshot): {
 
   for (const cls of netClasses.values()) {
     if (!cls.isDdr) continue;
-    const tracks = tracksByNet.get(cls.net) ?? [];
-    const vias = viasByNet.get(cls.net) ?? [];
-    const pads = padsByNet.get(cls.net) ?? [];
+    const bridges = xnetBridgesByNet.get(cls.net) ?? [];
+    const partnerNets = [...new Set(bridges.map((b) => b.partnerNet))];
+    const tracks = [
+      ...(tracksByNet.get(cls.net) ?? []),
+      ...partnerNets.flatMap((pn) => tracksByNet.get(pn) ?? []),
+    ];
+    const vias = [
+      ...(viasByNet.get(cls.net) ?? []),
+      ...partnerNets.flatMap((pn) => viasByNet.get(pn) ?? []),
+    ];
+    const pads = [
+      ...(padsByNet.get(cls.net) ?? []),
+      ...partnerNets.flatMap((pn) => padsByNet.get(pn) ?? []),
+    ];
 
     // Active layers used by this net
     const activeLayers = [...new Set(tracks.map((t) => t.layer))];
@@ -688,6 +760,16 @@ export function extractDdrTopologies(snapshot: PcbSnapshot): {
     const graph = buildNetGraph(tracks, vias, pads, layerPhysics, viaPhysics.delayPs);
     const findNodeForPad = (pad: PcbPad): number =>
       graph.nodes.findIndex((n) => n.pad?.id === pad.id || dist2D(n, pad) <= SNAP_TOLERANCE_MIL);
+
+    // Connect 2-pin series damping resistors across XNET segments (typical 1.5 ps SMD 0402 resistor delay)
+    for (const br of bridges) {
+      const idxA = findNodeForPad(br.padA);
+      const idxB = findNodeForPad(br.padB);
+      if (idxA >= 0 && idxB >= 0 && idxA !== idxB) {
+        graph.adj[idxA].push({ to: idxB, lengthMil: 0, delayPs: 1.5, layer: 0 });
+        graph.adj[idxB].push({ to: idxA, lengthMil: 0, delayPs: 1.5, layer: 0 });
+      }
+    }
 
     const pinPairRoutes: PinPairRoute[] = [];
     const dramPaths: ShortestPathResult[] = [];

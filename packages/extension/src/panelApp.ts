@@ -418,6 +418,38 @@ async function handleApply(): Promise<void> {
   setStatus('正在通过原子命令组写回蛇形绕线并同步差分对/等长组规则...', 'info');
   let groupId: string | null = null;
   try {
+    // Pre-index existing lines so collinear touching neighbor lines are cleanly merged
+    // (prevents JLCEDA Pro's collinear merge pass from dropping segments across save/reload)
+    const allExistingLines = await eda.pcb_PrimitiveLine.getAll().catch(() => []);
+    const plannedDeleteIds = new Set<string>();
+    for (const act of state.plan.actions) {
+      for (const rep of act.replacements) plannedDeleteIds.add(rep.removedTrackId);
+    }
+    const existingByNetLayer = new Map<string, Array<{ id: string; sx: number; sy: number; ex: number; ey: number; w: number; consumed: boolean }>>();
+    for (const l of allExistingLines || []) {
+      const id = String(l.getState_PrimitiveId());
+      if (plannedDeleteIds.has(id)) continue;
+      const key = `${String(l.getState_Net() || '')}::${Number(l.getState_Layer())}`;
+      const arr = existingByNetLayer.get(key) ?? [];
+      arr.push({
+        id,
+        sx: Number(l.getState_StartX()),
+        sy: Number(l.getState_StartY()),
+        ex: Number(l.getState_EndX()),
+        ey: Number(l.getState_EndY()),
+        w: Number(l.getState_LineWidth()),
+        consumed: false,
+      });
+      existingByNetLayer.set(key, arr);
+    }
+    const ptDist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(ax - bx, ay - by);
+    const isSameDirCollinear = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
+      const v1x = bx - ax, v1y = by - ay, v2x = cx - bx, v2y = cy - by;
+      const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+      if (l1 < 0.05 || l2 < 0.05) return false;
+      return Math.abs(v1x * v2y - v1y * v2x) / (l1 * l2) < 2e-3 && (v1x * v2x + v1y * v2y) / (l1 * l2) > 0.998;
+    };
+
     if (typeof eda.pcb_Document.beginCommandGroup === 'function') {
       const res = await eda.pcb_Document.beginCommandGroup('DDR_TUNER_SERPENTINE_APPLY');
       groupId = typeof res === 'string' ? res : res?.groupId ?? null;
@@ -426,7 +458,57 @@ async function handleApply(): Promise<void> {
     for (const act of state.plan.actions) {
       for (const rep of act.replacements) {
         await eda.pcb_PrimitiveLine.delete([rep.removedTrackId]);
-        for (const seg of rep.newSegments) {
+        const segs = rep.newSegments.map((s) => ({ start: { ...s.start }, end: { ...s.end } }));
+        const neighbors = existingByNetLayer.get(`${rep.net}::${rep.layer}`) ?? [];
+        if (segs.length > 0 && neighbors.length > 0) {
+          let extended = true;
+          while (extended) {
+            extended = false;
+            const first = segs[0];
+            for (const nb of neighbors) {
+              if (nb.consumed || Math.abs(nb.w - rep.lineWidthMil) > 0.6) continue;
+              if (ptDist(nb.ex, nb.ey, first.start.x, first.start.y) < 0.5 && isSameDirCollinear(nb.sx, nb.sy, first.start.x, first.start.y, first.end.x, first.end.y)) {
+                if (await eda.pcb_PrimitiveLine.delete([nb.id])) {
+                  nb.consumed = true;
+                  first.start = { x: nb.sx, y: nb.sy };
+                  extended = true;
+                  break;
+                }
+              } else if (ptDist(nb.sx, nb.sy, first.start.x, first.start.y) < 0.5 && isSameDirCollinear(nb.ex, nb.ey, first.start.x, first.start.y, first.end.x, first.end.y)) {
+                if (await eda.pcb_PrimitiveLine.delete([nb.id])) {
+                  nb.consumed = true;
+                  first.start = { x: nb.ex, y: nb.ey };
+                  extended = true;
+                  break;
+                }
+              }
+            }
+          }
+          extended = true;
+          while (extended) {
+            extended = false;
+            const last = segs[segs.length - 1];
+            for (const nb of neighbors) {
+              if (nb.consumed || Math.abs(nb.w - rep.lineWidthMil) > 0.6) continue;
+              if (ptDist(nb.sx, nb.sy, last.end.x, last.end.y) < 0.5 && isSameDirCollinear(last.start.x, last.start.y, last.end.x, last.end.y, nb.ex, nb.ey)) {
+                if (await eda.pcb_PrimitiveLine.delete([nb.id])) {
+                  nb.consumed = true;
+                  last.end = { x: nb.ex, y: nb.ey };
+                  extended = true;
+                  break;
+                }
+              } else if (ptDist(nb.ex, nb.ey, last.end.x, last.end.y) < 0.5 && isSameDirCollinear(last.start.x, last.start.y, last.end.x, last.end.y, nb.sx, nb.sy)) {
+                if (await eda.pcb_PrimitiveLine.delete([nb.id])) {
+                  nb.consumed = true;
+                  last.end = { x: nb.sx, y: nb.sy };
+                  extended = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        for (const seg of segs) {
           await eda.pcb_PrimitiveLine.create(
             rep.net,
             rep.layer,
@@ -454,6 +536,8 @@ async function handleApply(): Promise<void> {
       await eda.pcb_Document.commitCommandGroup(groupId);
       groupId = null;
     }
+
+    await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {});
 
     const afterSnap = await extractCurrentPcbSnapshot();
     const afterAudit = auditDdrPcb(afterSnap, { standard: getSelectedStandard() });

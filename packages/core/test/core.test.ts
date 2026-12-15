@@ -257,3 +257,54 @@ test('IC package pin delay (IBIS/datasheet) compensation & custom rule profile o
     `Expected pin-delay-compensated intra-byte skew <= 4ps, got ${after.summary.worstIntraByteSkewPs}`,
   );
 });
+
+test('Real-world vendor net naming, hierarchical paths, series-resistor XNET bridging, and NO_POURS keepout filtering', () => {
+  // 1. Hierarchical sheet paths + KiCad overbar + NXP i.MX + Xilinx Zynq conventions
+  assert.equal(classifyDdrNet('/DDR3/DRAM_DATA15').groupKind, 'DQ');
+  assert.equal(classifyDdrNet('/DDR3/DRAM_DATA15').byteLane, 1);
+  assert.equal(classifyDdrNet('/DDR3/DRAM_SDQS1_N').groupKind, 'DQS');
+  assert.equal(classifyDdrNet('/DDR3/DRAM_SDQS1_N').diffPolarity, 'N');
+  assert.equal(classifyDdrNet('/DDR3/DRAM_SDCLK0_P').groupKind, 'CLK');
+  assert.equal(classifyDdrNet('/DDR3/DRAM_SDBA2').groupKind, 'ADDR');
+  assert.equal(classifyDdrNet('/DDR3/DRAM_SDCKE0').groupKind, 'CTRL');
+  assert.equal(classifyDdrNet('/Zynq_B502_DDR/DDR_~{RAS}').groupKind, 'CMD');
+  assert.equal(classifyDdrNet('/Zynq_B502_DDR/DDR_CK_E').groupKind, 'CTRL');
+  assert.equal(classifyDdrNet('DDR_nCAS').groupKind, 'CMD');
+  assert.equal(classifyDdrNet('DDR_nCS').groupKind, 'CTRL');
+  assert.equal(classifyDdrNet('/Zynq_B502_DDR/DDR_A0_T').isDdr, false); // bridged via XNET, not standalone
+  assert.equal(classifyDdrNet('IO_L15_DQS_P_34').isDdr, false); // FPGA generic bank pin
+
+  // 2. Series-resistor XNET bridging (U1 -> DDR_A0 -> R53 -> DDR_A0_T -> U2) + NO_POURS (7) region
+  const board = createSyntheticFlyByBoard();
+  // Replace DDR_A0 straight route with a 2-segment series-resistor XNET
+  board.tracks = board.tracks.filter((t) => t.net !== 'DDR_A0');
+  board.pads = board.pads.filter((p) => p.net !== 'DDR_A0');
+  board.components.push({ designator: 'R53', name: '22R', layer: 1, x: 1000, y: 800, padCount: 2 });
+  board.pads.push(
+    { id: 'x1', net: 'DDR_A0', layer: 1, x: 400, y: 800, width: 20, height: 20, padNumber: 'A5', componentDesignator: 'U1' },
+    { id: 'x2', net: 'DDR_A0', layer: 1, x: 980, y: 800, width: 20, height: 20, padNumber: '1', componentDesignator: 'R53' },
+    { id: 'x3', net: 'DDR_A0_T', layer: 1, x: 1020, y: 800, width: 20, height: 20, padNumber: '2', componentDesignator: 'R53' },
+    { id: 'x4', net: 'DDR_A0_T', layer: 1, x: 1700, y: 800, width: 20, height: 20, padNumber: 'A5', componentDesignator: 'U2' },
+  );
+  board.tracks.push(
+    { id: 'tx1', net: 'DDR_A0', layer: 1, start: { x: 400, y: 800 }, end: { x: 980, y: 800 }, width: 6 },
+    { id: 'tx2', net: 'DDR_A0_T', layer: 1, start: { x: 1020, y: 800 }, end: { x: 1700, y: 800 }, width: 6 },
+  );
+  // Add a NO_POURS (ruleType 7) keepout covering the entire routing region — must NOT block serpentine routing!
+  board.keepouts.push({
+    id: 'ko_nopour',
+    layer: 1,
+    ruleTypes: [7],
+    polygon: { points: [{ x: 300, y: 200 }, { x: 2500, y: 200 }, { x: 2500, y: 1200 }, { x: 300, y: 1200 }] },
+  });
+
+  const before = auditDdrPcb(board, { standard: 'DDR3-1600' });
+  const a0 = before.netAnalyses.find((n) => n.classification.net === 'DDR_A0')!;
+  assert.ok(a0, 'DDR_A0 XNET should be analyzed');
+  assert.equal(a0.controllerDesignator, 'U1');
+  assert.deepEqual(a0.dramDesignators, ['U2']);
+  assert.ok(a0.totalRoutedLengthMil > 1200, `Expected combined XNET length > 1200 mil, got ${a0.totalRoutedLengthMil}`);
+
+  const plan = planDdrTuning(board, { standard: 'DDR3-1600' });
+  assert.ok(plan.summary.fullyTunedNets >= 2, 'NO_POURS keepout [7] must not block DDR serpentine tuning');
+});
