@@ -1,0 +1,614 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { DdrStandard } from '@jlc-ddr-tuner/core';
+import { EdaCliDriver, normalizeEdaPath } from './cli.js';
+import { EXTRACT_PCB_SNAPSHOT_JS, saveSnapshotToFile } from './extractor.js';
+
+export interface BenchmarkSpec {
+  id: string;
+  projectFriendlyName: string;
+  projectSlug: string;
+  standard: DdrStandard;
+  copperLayers: 4 | 6;
+  boardWidthMil: number;
+  boardHeightMil: number;
+  description: string;
+  components: Array<{
+    designator: string;
+    role: 'controller' | 'dram' | 'termination';
+    name: string;
+    value?: string;
+    box: { x: number; y: number; w: number; h: number };
+  }>;
+  pads: Array<{
+    comp: string;
+    pin: string;
+    net: string;
+    layer: number;
+    x: number;
+    y: number;
+    size?: number;
+  }>;
+  vias: Array<{
+    net: string;
+    x: number;
+    y: number;
+    hole?: number;
+    diameter?: number;
+  }>;
+  tracks: Array<{
+    net: string;
+    layer: number;
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    width: number;
+  }>;
+  pours: Array<{
+    net: string;
+    layer: number;
+    name: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }>;
+}
+
+/**
+ * Benchmark 1: 4-Layer DDR3-1600 Fly-by Dual-DRAM board with intentional real-world DDR defects:
+ * - Diff intra-pair skew on DQS0 and CLK
+ * - Byte Lane 0 intra-byte skew across DQ0..DQ7 + DM0
+ * - ADDR/CMD to CLK skew on A0..A3, RAS_N, CAS_N, WE_N
+ * - L2 GND reference plane split crossing under DDR_A1
+ * - 3W crosstalk violation between DDR_DQ6 and DDR_DQ7
+ * - Missing VTT end termination on DDR_WE_N
+ */
+export function buildDdr3FlyBySpec(): BenchmarkSpec {
+  const pads: BenchmarkSpec['pads'] = [];
+  const tracks: BenchmarkSpec['tracks'] = [];
+  const vias: BenchmarkSpec['vias'] = [];
+
+  const addSeg = (net: string, layer: number, x1: number, y1: number, x2: number, y2: number, width = 6) => {
+    tracks.push({ net, layer, x1, y1, x2, y2, width });
+  };
+
+  // --- Byte Lane 0 (U1 -> U2, Top Layer L1, y = 400..1500) ---
+  // DQS0_P (long reference: 1380 mil) & DQS0_N (1260 mil -> 120 mil / ~19 ps intra-pair skew)
+  const dqsY = 460;
+  pads.push(
+    { comp: 'U1', pin: 'A1', net: 'DDR3_DQS0_P', layer: 1, x: 520, y: dqsY },
+    { comp: 'U2', pin: 'F3', net: 'DDR3_DQS0_P', layer: 1, x: 1900, y: dqsY },
+    { comp: 'U1', pin: 'A2', net: 'DDR3_DQS0_N', layer: 1, x: 520, y: dqsY + 18 },
+    { comp: 'U2', pin: 'G3', net: 'DDR3_DQS0_N', layer: 1, x: 1780, y: dqsY + 18 },
+  );
+  addSeg('DDR3_DQS0_P', 1, 520, dqsY, 1900, dqsY, 6);
+  addSeg('DDR3_DQS0_N', 1, 520, dqsY + 18, 1780, dqsY + 18, 6);
+
+  // DQ0..DQ5 & DM0 spaced cleanly by 115 mil so serpentines have generous clearance,
+  // with varying lengths shorter than DQS0 (1020..1240 mil -> 20..55 ps skew!)
+  const dqSpecs: Array<{ net: string; y: number; endX: number; pinSoc: string; pinDram: string }> = [
+    { net: 'DDR3_DQ0', y: 600, endX: 1620, pinSoc: 'B1', pinDram: 'E3' },
+    { net: 'DDR3_DQ1', y: 720, endX: 1580, pinSoc: 'B2', pinDram: 'F7' },
+    { net: 'DDR3_DQ2', y: 840, endX: 1680, pinSoc: 'B3', pinDram: 'F2' },
+    { net: 'DDR3_DQ3', y: 960, endX: 1540, pinSoc: 'B4', pinDram: 'F8' },
+    { net: 'DDR3_DQ4', y: 1080, endX: 1720, pinSoc: 'B5', pinDram: 'H3' },
+    { net: 'DDR3_DQ5', y: 1200, endX: 1600, pinSoc: 'B6', pinDram: 'H8' },
+    { net: 'DDR3_DM0', y: 1320, endX: 1640, pinSoc: 'B7', pinDram: 'E7' },
+    // Intentional 3W crosstalk pair: DQ6 (y=1440) and DQ7 (y=1451 -> edge spacing 5 mil < 12 mil!)
+    { net: 'DDR3_DQ6', y: 1440, endX: 1740, pinSoc: 'B8', pinDram: 'G2' },
+    { net: 'DDR3_DQ7', y: 1451, endX: 1660, pinSoc: 'B9', pinDram: 'H7' },
+  ];
+
+  for (const dq of dqSpecs) {
+    pads.push(
+      { comp: 'U1', pin: dq.pinSoc, net: dq.net, layer: 1, x: 520, y: dq.y, size: 12 },
+      { comp: 'U2', pin: dq.pinDram, net: dq.net, layer: 1, x: dq.endX, y: dq.y, size: 12 },
+    );
+    addSeg(dq.net, 1, 520, dq.y, dq.endX, dq.y, 6);
+  }
+
+  // --- Fly-by CLK + ADDR/CMD (U1 -> U2 -> U3 -> VTT resistors, y = 1660..2420) ---
+  // CLK_P (total to U3 = 2380 mil) & CLK_N (total to U3 = 2280 mil -> ~16 ps diff skew)
+  const clkY = 1660;
+  pads.push(
+    { comp: 'U1', pin: 'C1', net: 'DDR3_CLK_P', layer: 1, x: 520, y: clkY },
+    { comp: 'U2', pin: 'J7', net: 'DDR3_CLK_P', layer: 1, x: 1850, y: clkY },
+    { comp: 'U3', pin: 'J7', net: 'DDR3_CLK_P', layer: 1, x: 2900, y: clkY },
+    { comp: 'R1', pin: '1', net: 'DDR3_CLK_P', layer: 1, x: 3120, y: clkY },
+    { comp: 'R1', pin: '2', net: 'DDR_VTT', layer: 1, x: 3200, y: clkY },
+
+    { comp: 'U1', pin: 'C2', net: 'DDR3_CLK_N', layer: 1, x: 520, y: clkY + 18 },
+    { comp: 'U2', pin: 'K7', net: 'DDR3_CLK_N', layer: 1, x: 1850, y: clkY + 18 },
+    { comp: 'U3', pin: 'K7', net: 'DDR3_CLK_N', layer: 1, x: 2800, y: clkY + 18 },
+    { comp: 'R2', pin: '1', net: 'DDR3_CLK_N', layer: 1, x: 3120, y: clkY + 18 },
+    { comp: 'R2', pin: '2', net: 'DDR_VTT', layer: 1, x: 3200, y: clkY + 18 },
+  );
+  addSeg('DDR3_CLK_P', 1, 520, clkY, 1850, clkY, 6);
+  addSeg('DDR3_CLK_P', 1, 1850, clkY, 2900, clkY, 6);
+  addSeg('DDR3_CLK_P', 1, 2900, clkY, 3120, clkY, 6);
+
+  addSeg('DDR3_CLK_N', 1, 520, clkY + 18, 1850, clkY + 18, 6);
+  addSeg('DDR3_CLK_N', 1, 1850, clkY + 18, 2800, clkY + 18, 6);
+  addSeg('DDR3_CLK_N', 1, 2800, clkY + 18, 3120, clkY + 18, 6);
+
+  // Fly-by ADDR & CMD nets:
+  const caSpecs: Array<{
+    net: string;
+    y: number;
+    u3X: number;
+    vttComp?: string;
+    pinSoc: string;
+    pinDram: string;
+  }> = [
+    { net: 'DDR3_A0', y: 1810, u3X: 2560, vttComp: 'R3', pinSoc: 'D1', pinDram: 'N3' },
+    // DDR3_A1 crosses the deliberate L2 GND split slot at x=1220..1340, y=1900..2040!
+    { net: 'DDR3_A1', y: 1960, u3X: 2520, vttComp: 'R4', pinSoc: 'D2', pinDram: 'P7' },
+    { net: 'DDR3_A2', y: 2110, u3X: 2620, vttComp: 'R5', pinSoc: 'D3', pinDram: 'P3' },
+    { net: 'DDR3_RAS_N', y: 2260, u3X: 2580, vttComp: 'R6', pinSoc: 'D4', pinDram: 'J3' },
+    // DDR3_WE_N intentionally has NO VTT termination resistor!
+    { net: 'DDR3_WE_N', y: 2410, u3X: 2540, vttComp: undefined, pinSoc: 'D5', pinDram: 'L3' },
+  ];
+
+  for (const ca of caSpecs) {
+    pads.push(
+      { comp: 'U1', pin: ca.pinSoc, net: ca.net, layer: 1, x: 520, y: ca.y },
+      { comp: 'U2', pin: ca.pinDram, net: ca.net, layer: 1, x: 1850, y: ca.y },
+      { comp: 'U3', pin: ca.pinDram, net: ca.net, layer: 1, x: ca.u3X, y: ca.y },
+    );
+    addSeg(ca.net, 1, 520, ca.y, 1850, ca.y, 6);
+    addSeg(ca.net, 1, 1850, ca.y, ca.u3X, ca.y, 6);
+
+    if (ca.vttComp) {
+      pads.push(
+        { comp: ca.vttComp, pin: '1', net: ca.net, layer: 1, x: 3120, y: ca.y },
+        { comp: ca.vttComp, pin: '2', net: 'DDR_VTT', layer: 1, x: 3200, y: ca.y },
+      );
+      addSeg(ca.net, 1, ca.u3X, ca.y, 3120, ca.y, 6);
+    }
+  }
+
+  // Add GND return reference pads so GND net exists cleanly in the board netlist
+  pads.push(
+    { comp: 'U1', pin: 'GND1', net: 'GND', layer: 1, x: 380, y: 380 },
+    { comp: 'U2', pin: 'GND1', net: 'GND', layer: 1, x: 1800, y: 360 },
+    { comp: 'U3', pin: 'GND1', net: 'GND', layer: 1, x: 2850, y: 360 },
+    { comp: 'U1', pin: 'VDDQ1', net: 'VDDQ_1V5', layer: 1, x: 380, y: 440 },
+  );
+
+  return {
+    id: 'ddr3-flyby-dual-dram',
+    projectFriendlyName: 'DDR3_FlyBy_DualDRAM_Benchmark',
+    projectSlug: 'ddr3-flyby-dual-dram',
+    standard: 'DDR3-1600',
+    copperLayers: 4,
+    boardWidthMil: 3600,
+    boardHeightMil: 2700,
+    description: '4-Layer DDR3-1600 Fly-by Dual-DRAM benchmark with skew, GND split crossing, 3W crosstalk, and missing VTT.',
+    components: [
+      { designator: 'U1', role: 'controller', name: 'STM32MP157_SOC', box: { x: 260, y: 360, w: 300, h: 2140 } },
+      { designator: 'U2', role: 'dram', name: 'MT41K256M16_DDR3', box: { x: 1500, y: 360, w: 460, h: 2140 } },
+      { designator: 'U3', role: 'dram', name: 'MT41K256M16_DDR3', box: { x: 2480, y: 1580, w: 480, h: 920 } },
+      { designator: 'R1', role: 'termination', name: 'RES_39R', value: '39R', box: { x: 3090, y: 1640, w: 140, h: 35 } },
+      { designator: 'R2', role: 'termination', name: 'RES_39R', value: '39R', box: { x: 3090, y: 1676, w: 140, h: 35 } },
+      { designator: 'R3', role: 'termination', name: 'RES_39R', value: '39R', box: { x: 3090, y: 1790, w: 140, h: 40 } },
+      { designator: 'R4', role: 'termination', name: 'RES_39R', value: '39R', box: { x: 3090, y: 1940, w: 140, h: 40 } },
+      { designator: 'R5', role: 'termination', name: 'RES_39R', value: '39R', box: { x: 3090, y: 2090, w: 140, h: 40 } },
+      { designator: 'R6', role: 'termination', name: 'RES_39R', value: '39R', box: { x: 3090, y: 2240, w: 140, h: 40 } },
+    ],
+    pads,
+    vias,
+    tracks,
+    pours: [
+      // InnerLayer1 (15) GND reference plane with a deliberate split gap at x=1180..1300 for y=1880..2040 (directly under DDR3_A1!)
+      { net: 'GND', layer: 15, name: 'GND_MAIN_TOP', x: 160, y: 200, w: 3280, h: 1680 },
+      { net: 'GND', layer: 15, name: 'GND_SPLIT_LEFT', x: 160, y: 1880, w: 1020, h: 160 },
+      { net: 'GND', layer: 15, name: 'GND_SPLIT_RIGHT', x: 1300, y: 1880, w: 2140, h: 160 },
+      { net: 'GND', layer: 15, name: 'GND_MAIN_BOT', x: 160, y: 2040, w: 3280, h: 520 },
+      // InnerLayer2 (16) continuous VDDQ power plane
+      { net: 'VDDQ_1V5', layer: 16, name: 'VDDQ_PLANE', x: 160, y: 200, w: 3280, h: 2360 },
+    ],
+  };
+}
+
+/**
+ * Benchmark 2: 6-Layer DDR4-2400 Point-to-Point x16 board showcasing mixed Microstrip (L1) &
+ * Stripline (L16) propagation velocity compensation + strict +/-5ps diff & +/-15ps intra-byte skew!
+ */
+export function buildDdr4P2PX16Spec(): BenchmarkSpec {
+  const pads: BenchmarkSpec['pads'] = [];
+  const tracks: BenchmarkSpec['tracks'] = [];
+  const vias: BenchmarkSpec['vias'] = [];
+
+  const addSeg = (net: string, layer: number, x1: number, y1: number, x2: number, y2: number, width = 5) => {
+    tracks.push({ net, layer, x1, y1, x2, y2, width });
+  };
+
+  // Byte Lane 0 on Top Layer (L1, Microstrip)
+  pads.push(
+    { comp: 'U1', pin: 'A1', net: 'DDR4_DQS0_P', layer: 1, x: 520, y: 420 },
+    { comp: 'U2', pin: 'G3', net: 'DDR4_DQS0_P', layer: 1, x: 2120, y: 420 },
+    { comp: 'U1', pin: 'A2', net: 'DDR4_DQS0_N', layer: 1, x: 520, y: 438 },
+    { comp: 'U2', pin: 'F3', net: 'DDR4_DQS0_N', layer: 1, x: 2040, y: 438 },
+  );
+  addSeg('DDR4_DQS0_P', 1, 520, 420, 2120, 420, 5);
+  addSeg('DDR4_DQS0_N', 1, 520, 438, 2040, 438, 5);
+
+  const lane0 = [
+    { net: 'DDR4_DQ0', y: 560, endX: 1860, pin: 'B1' },
+    { net: 'DDR4_DQ1', y: 680, endX: 1900, pin: 'B2' },
+    { net: 'DDR4_DQ2', y: 800, endX: 1820, pin: 'B3' },
+    { net: 'DDR4_DQ3', y: 920, endX: 1940, pin: 'B4' },
+    { net: 'DDR4_DM0', y: 1040, endX: 1880, pin: 'B5' },
+  ];
+  for (const item of lane0) {
+    pads.push(
+      { comp: 'U1', pin: item.pin, net: item.net, layer: 1, x: 520, y: item.y },
+      { comp: 'U2', pin: item.pin, net: item.net, layer: 1, x: item.endX, y: item.y },
+    );
+    addSeg(item.net, 1, 520, item.y, item.endX, item.y, 5);
+  }
+
+  // Byte Lane 1: DQS1 on InnerLayer2 (L16 Stripline via fanout vias) while DQ8..DQ11 mix L16 & L1!
+  const addViaRouted = (net: string, y: number, endX: number, innerLayer: number, pin: string) => {
+    pads.push(
+      { comp: 'U1', pin, net, layer: 1, x: 520, y },
+      { comp: 'U2', pin, net, layer: 1, x: endX, y },
+    );
+    vias.push(
+      { net, x: 640, y, hole: 10, diameter: 20 },
+      { net, x: endX - 120, y, hole: 10, diameter: 20 },
+    );
+    addSeg(net, 1, 520, y, 640, y, 5);
+    addSeg(net, innerLayer, 640, y, endX - 120, y, 4.5);
+    addSeg(net, 1, endX - 120, y, endX, y, 5);
+  };
+
+  addViaRouted('DDR4_DQS1_P', 1240, 2120, 16, 'C1');
+  addViaRouted('DDR4_DQS1_N', 1264, 2060, 16, 'C2');
+  addViaRouted('DDR4_DQ8', 1400, 1920, 16, 'C3');
+  // DQ9 stays on Top Layer L1 with the SAME geometric length (1600 mil) as DQS1_P,
+  // yet because L1 microstrip is faster than L16 stripline + 2 vias, DQ9 arrives ~35ps EARLY!
+  pads.push(
+    { comp: 'U1', pin: 'C4', net: 'DDR4_DQ9', layer: 1, x: 520, y: 1520 },
+    { comp: 'U2', pin: 'C4', net: 'DDR4_DQ9', layer: 1, x: 2120, y: 1520 },
+  );
+  addSeg('DDR4_DQ9', 1, 520, 1520, 2120, 1520, 5);
+  addViaRouted('DDR4_DQ10', 1640, 1860, 16, 'C5');
+  addViaRouted('DDR4_DQ11', 1760, 1900, 16, 'C6');
+
+  // CLK & ADDR/CMD on Top Layer (L1)
+  pads.push(
+    { comp: 'U1', pin: 'D1', net: 'DDR4_CLK_P', layer: 1, x: 520, y: 1940 },
+    { comp: 'U2', pin: 'K7', net: 'DDR4_CLK_P', layer: 1, x: 2220, y: 1940 },
+    { comp: 'U1', pin: 'D2', net: 'DDR4_CLK_N', layer: 1, x: 520, y: 1958 },
+    { comp: 'U2', pin: 'K8', net: 'DDR4_CLK_N', layer: 1, x: 2160, y: 1958 },
+  );
+  addSeg('DDR4_CLK_P', 1, 520, 1940, 2220, 1940, 5);
+  addSeg('DDR4_CLK_N', 1, 520, 1958, 2160, 1958, 5);
+
+  const ca = [
+    { net: 'DDR4_A0', y: 2080, endX: 1960, pin: 'E1' },
+    { net: 'DDR4_A1', y: 2200, endX: 1920, pin: 'E2' },
+    { net: 'DDR4_ACT_N', y: 2320, endX: 1980, pin: 'E3' },
+  ];
+  for (const item of ca) {
+    pads.push(
+      { comp: 'U1', pin: item.pin, net: item.net, layer: 1, x: 520, y: item.y },
+      { comp: 'U2', pin: item.pin, net: item.net, layer: 1, x: item.endX, y: item.y },
+    );
+    addSeg(item.net, 1, 520, item.y, item.endX, item.y, 5);
+  }
+
+  pads.push(
+    { comp: 'U1', pin: 'GND1', net: 'GND', layer: 1, x: 380, y: 360 },
+    { comp: 'U2', pin: 'GND1', net: 'GND', layer: 1, x: 2250, y: 360 },
+    { comp: 'U1', pin: 'VDD1', net: 'VDDQ_1V2', layer: 1, x: 380, y: 420 },
+  );
+
+  return {
+    id: 'ddr4-p2p-x16-6layer',
+    projectFriendlyName: 'DDR4_2400_x16_6Layer_Benchmark',
+    projectSlug: 'ddr4-p2p-x16-6layer',
+    standard: 'DDR4-2400',
+    copperLayers: 6,
+    boardWidthMil: 3000,
+    boardHeightMil: 2600,
+    description: '6-Layer DDR4-2400 x16 Point-to-Point benchmark featuring mixed microstrip (L1) + stripline (L16) Time-of-Flight skew.',
+    components: [
+      { designator: 'U1', role: 'controller', name: 'RK3568_SOC', box: { x: 260, y: 340, w: 300, h: 2080 } },
+      { designator: 'U2', role: 'dram', name: 'MT40A512M16_DDR4', box: { x: 1800, y: 340, w: 520, h: 2080 } },
+    ],
+    pads,
+    vias,
+    tracks,
+    pours: [
+      { net: 'GND', layer: 15, name: 'GND_L2', x: 160, y: 200, w: 2680, h: 2260 },
+      { net: 'GND', layer: 17, name: 'GND_L4', x: 160, y: 200, w: 2680, h: 2260 },
+      { net: 'VDDQ_1V2', layer: 18, name: 'VDDQ_L5', x: 160, y: 200, w: 2680, h: 2260 },
+    ],
+  };
+}
+
+/**
+ * Benchmark 3: 4-Layer DDR3-1333 T-Branch Dual-DRAM board with asymmetric T-branch arm lengths
+ * and intra-byte skew.
+ */
+export function buildDdr3TBranchSpec(): BenchmarkSpec {
+  const pads: BenchmarkSpec['pads'] = [];
+  const tracks: BenchmarkSpec['tracks'] = [];
+
+  const addSeg = (net: string, layer: number, x1: number, y1: number, x2: number, y2: number, width = 6) => {
+    tracks.push({ net, layer, x1, y1, x2, y2, width });
+  };
+
+  // Byte Lane 0 (U1 -> U2 upper DRAM)
+  pads.push(
+    { comp: 'U1', pin: 'A1', net: 'DDR_DQS0_P', layer: 1, x: 500, y: 420 },
+    { comp: 'U2', pin: 'F3', net: 'DDR_DQS0_P', layer: 1, x: 1900, y: 420 },
+    { comp: 'U1', pin: 'A2', net: 'DDR_DQS0_N', layer: 1, x: 500, y: 438 },
+    { comp: 'U2', pin: 'G3', net: 'DDR_DQS0_N', layer: 1, x: 1810, y: 438 },
+  );
+  addSeg('DDR_DQS0_P', 1, 500, 420, 1900, 420, 6);
+  addSeg('DDR_DQS0_N', 1, 500, 438, 1810, 438, 6);
+
+  for (const dq of [
+    { net: 'DDR_DQ0', y: 560, endX: 1640, pin: 'B1' },
+    { net: 'DDR_DQ1', y: 680, endX: 1580, pin: 'B2' },
+    { net: 'DDR_DQ2', y: 800, endX: 1660, pin: 'B3' },
+  ]) {
+    pads.push(
+      { comp: 'U1', pin: dq.pin, net: dq.net, layer: 1, x: 500, y: dq.y },
+      { comp: 'U2', pin: dq.pin, net: dq.net, layer: 1, x: dq.endX, y: dq.y },
+    );
+    addSeg(dq.net, 1, 500, dq.y, dq.endX, dq.y, 6);
+  }
+
+  // T-Branch CLK & A0, A1 splitting at x = 1350 -> upper arm to U2 (short) vs lower arm to U3 (long!)
+  const addTBranch = (
+    net: string,
+    trunkY: number,
+    splitX: number,
+    u2Y: number,
+    u2X: number,
+    u3Y: number,
+    u3X: number,
+    pin: string,
+  ) => {
+    pads.push(
+      { comp: 'U1', pin, net, layer: 1, x: 500, y: trunkY },
+      { comp: 'U2', pin, net, layer: 1, x: u2X, y: u2Y },
+      { comp: 'U3', pin, net, layer: 1, x: u3X, y: u3Y },
+    );
+    // Shared trunk
+    addSeg(net, 1, 500, trunkY, splitX, trunkY, 6);
+    // Upper arm (to U2)
+    addSeg(net, 1, splitX, trunkY, splitX, u2Y, 6);
+    addSeg(net, 1, splitX, u2Y, u2X, u2Y, 6);
+    // Lower arm (to U3 — intentionally 220 mil longer!)
+    addSeg(net, 1, splitX, trunkY, splitX, u3Y, 6);
+    addSeg(net, 1, splitX, u3Y, u3X, u3Y, 6);
+  };
+
+  addTBranch('DDR_CLK_P', 1420, 1280, 1020, 1860, 1980, 2060, 'C1');
+  addTBranch('DDR_CLK_N', 1460, 1340, 1060, 1860, 2020, 2060, 'C2');
+  addTBranch('DDR_A0', 1600, 1460, 1180, 1980, 2140, 2240, 'D1');
+  addTBranch('DDR_A1', 1740, 1580, 1300, 2120, 2260, 2360, 'D2');
+
+  pads.push(
+    { comp: 'U1', pin: 'GND1', net: 'GND', layer: 1, x: 380, y: 360 },
+    { comp: 'U2', pin: 'GND1', net: 'GND', layer: 1, x: 2050, y: 360 },
+    { comp: 'U3', pin: 'GND1', net: 'GND', layer: 1, x: 2050, y: 2360 },
+  );
+
+  return {
+    id: 'ddr3-tbranch-dual-dram',
+    projectFriendlyName: 'DDR3_TBranch_DualDRAM_Benchmark',
+    projectSlug: 'ddr3-tbranch-dual-dram',
+    standard: 'DDR3-1333',
+    copperLayers: 4,
+    boardWidthMil: 2800,
+    boardHeightMil: 2600,
+    description: '4-Layer DDR3-1333 T-Branch Dual-DRAM benchmark with asymmetric T-branch arms and DQ skew.',
+    components: [
+      { designator: 'U1', role: 'controller', name: 'IMX6ULL_SOC', box: { x: 260, y: 340, w: 280, h: 1600 } },
+      { designator: 'U2', role: 'dram', name: 'MT41K128M16_DDR3', box: { x: 1620, y: 340, w: 560, h: 1020 } },
+      { designator: 'U3', role: 'dram', name: 'MT41K128M16_DDR3', box: { x: 1960, y: 1900, w: 520, h: 480 } },
+    ],
+    pads,
+    vias: [],
+    tracks,
+    pours: [
+      { net: 'GND', layer: 15, name: 'GND_PLANE', x: 160, y: 200, w: 2480, h: 2260 },
+      { net: 'VDDQ_1V5', layer: 16, name: 'VDDQ_PLANE', x: 160, y: 200, w: 2480, h: 2260 },
+    ],
+  };
+}
+
+export function getAllBenchmarkSpecs(): BenchmarkSpec[] {
+  return [buildDdr3FlyBySpec(), buildDdr4P2PX16Spec(), buildDdr3TBranchSpec()];
+}
+
+const CREATE_BENCHMARK_IN_EDA_JS = `
+const { spec } = __CLI__.args;
+
+const projectSlug = spec.projectSlug + '-' + Date.now().toString(36).slice(-4);
+const projectUuid = await eda.dmt_Project.createProject(
+  spec.projectFriendlyName,
+  projectSlug,
+  undefined,
+  undefined,
+  spec.description,
+  undefined,
+  'eprj3',
+);
+if (!projectUuid) {
+  throw new Error('dmt_Project.createProject failed for ' + spec.projectSlug);
+}
+
+await eda.dmt_Project.waitForReady(projectUuid, 45000).catch(() => {});
+await new Promise((r) => eda.sys_Timer.setTimeoutTimer('wait-proj-' + Math.random(), 1200, r));
+
+const boardName = await eda.dmt_Board.createBoard();
+if (!boardName) {
+  throw new Error('dmt_Board.createBoard failed');
+}
+await eda.dmt_Project.waitForReady(projectUuid, 45000).catch(() => {});
+
+const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+if (!pcbs || pcbs.length === 0) {
+  throw new Error('No PCB created with board');
+}
+const pcbUuid = pcbs[0].uuid;
+const tabId = await eda.dmt_EditorControl.openDocument(pcbUuid);
+if (tabId) {
+  await eda.dmt_EditorControl.waitForDocumentReady(tabId, 45000).catch(() => {});
+}
+
+// Configure copper layer count (4 or 6)
+if (spec.copperLayers > 2) {
+  await eda.pcb_Layer.setTheNumberOfCopperLayers(spec.copperLayers);
+}
+
+// Draw Board Outline on layer 11 (BOARD_OUTLINE)
+const bw = spec.boardWidthMil;
+const bh = spec.boardHeightMil;
+const outlinePoly = eda.pcb_MathPolygon.createPolygon([100, 100, 'L', 100 + bw, 100, 100 + bw, 100 + bh, 100, 100 + bh, 100, 100]);
+await eda.pcb_PrimitivePolyline.create('', 11, outlinePoly, 10, false);
+
+// Draw component silkscreen outlines & metadata annotations
+for (const comp of spec.components) {
+  const b = comp.box;
+  const silk = eda.pcb_MathPolygon.createPolygon([b.x, b.y, 'L', b.x + b.w, b.y, b.x + b.w, b.y + b.h, b.x, b.y + b.h, b.x, b.y]);
+  await eda.pcb_PrimitivePolyline.create('', 3, silk, 6, false);
+  await eda.pcb_PrimitiveString.create(3, b.x + 12, b.y + 12, comp.designator + ' ' + comp.name, 'default', 40, 6, 1, 0, false, 0, false, false);
+  const metaTxt = '@DDR_COMP:' + comp.designator + '=' + comp.role + '|' + comp.name + '|' + (comp.value || '');
+  await eda.pcb_PrimitiveString.create(3, b.x + 12, b.y + b.h - 24, metaTxt, 'default', 16, 3, 1, 0, false, 0, false, false);
+}
+
+// Place pads
+for (const p of spec.pads) {
+  const sz = p.size || 14;
+  await eda.pcb_PrimitivePad.create(
+    p.layer,
+    p.comp + ':' + p.pin,
+    p.x,
+    p.y,
+    0,
+    ['ELLIPSE', sz, sz],
+    p.net,
+    null,
+    0,
+    0,
+    0,
+    false,
+    0,
+  );
+}
+
+// Place vias
+for (const v of spec.vias) {
+  await eda.pcb_PrimitiveVia.create(v.net, v.x, v.y, v.hole || 10, v.diameter || 20);
+}
+
+// Route tracks
+for (const t of spec.tracks) {
+  await eda.pcb_PrimitiveLine.create(t.net, t.layer, t.x1, t.y1, t.x2, t.y2, t.width, false);
+}
+
+// Create reference copper pours
+let prio = 0;
+for (const pr of spec.pours) {
+  const poly = eda.pcb_MathPolygon.createPolygon(['R', pr.x, pr.y, pr.w, pr.h, 0, 0]);
+  await eda.pcb_PrimitivePour.create(pr.net, pr.layer, poly, 'solid', false, pr.name, prio++, 10, false);
+}
+await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {});
+
+await eda.pcb_Document.save();
+await new Promise((r) => eda.sys_Timer.setTimeoutTimer('wait-save-' + Math.random(), 1200, r));
+
+const projectsPaths = await eda.sys_FileSystem.getProjectsPaths();
+const projInfo = await eda.dmt_Project.getCurrentProjectInfo();
+
+return {
+  projectUuid,
+  projectSlug,
+  projInfo,
+  projectsPaths,
+};
+`;
+
+function findGeneratedEprj3Folder(projectsPaths: string[], slug: string): string | null {
+  for (const root of projectsPaths) {
+    if (!fs.existsSync(root)) continue;
+    const direct = path.join(root, `${slug}.eprj3`);
+    if (fs.existsSync(direct)) return direct;
+    const nested = path.join(root, slug, `${slug}.eprj3`);
+    if (fs.existsSync(nested)) return nested;
+    // Scan top-level entries matching slug prefix
+    const entries = fs.readdirSync(root);
+    for (const ent of entries) {
+      if (ent.includes(slug)) {
+        const full = path.join(root, ent);
+        if (ent.endsWith('.eprj3')) return full;
+        const inner = path.join(full, `${ent}.eprj3`);
+        if (fs.existsSync(inner)) return inner;
+        if (fs.statSync(full).isDirectory()) {
+          const sub = fs.readdirSync(full).find((x) => x.endsWith('.eprj3'));
+          if (sub) return path.join(full, sub);
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Generate a real `.eprj3` DDR benchmark project inside JLCEDA Pro, extract its snapshot,
+ * and copy the `.eprj3` project folder into `outputDir/<spec.id>/`.
+ */
+export async function generateLiveBenchmarkProject(
+  spec: BenchmarkSpec,
+  outputDir: string,
+  driver?: EdaCliDriver,
+): Promise<{ eprj3Path: string; snapshotPath: string }> {
+  const drv = driver ?? (await EdaCliDriver.create());
+  const session = await drv.openSession(undefined, true);
+
+  try {
+    const created = await drv.invoke<{
+      projectUuid: string;
+      projectSlug: string;
+      projectsPaths: string[];
+    }>(session.sessionId, CREATE_BENCHMARK_IN_EDA_JS, { spec }, 120000);
+
+    const snapshot = await drv.invoke<import('@jlc-ddr-tuner/core').PcbSnapshot>(
+      session.sessionId,
+      EXTRACT_PCB_SNAPSHOT_JS,
+      undefined,
+      90000,
+    );
+
+    const targetDir = path.resolve(outputDir, spec.id);
+    fs.mkdirSync(targetDir, { recursive: true });
+
+    const snapshotPath = path.join(targetDir, `${spec.id}.snapshot.json`);
+    saveSnapshotToFile(snapshotPath, snapshot);
+
+    // Copy the generated `.eprj3` folder from JLCEDA Pro project root into benchmarks/
+    const srcEprj3 = findGeneratedEprj3Folder(created.projectsPaths || [], created.projectSlug);
+    const dstEprj3 = path.join(targetDir, `${spec.id}.eprj3`);
+    if (srcEprj3 && fs.existsSync(srcEprj3)) {
+      fs.rmSync(dstEprj3, { recursive: true, force: true });
+      fs.cpSync(srcEprj3, dstEprj3, { recursive: true });
+    }
+
+    return {
+      eprj3Path: normalizeEdaPath(dstEprj3),
+      snapshotPath: normalizeEdaPath(snapshotPath),
+    };
+  } finally {
+    await drv.closeSession(session.sessionId).catch(() => {});
+  }
+}

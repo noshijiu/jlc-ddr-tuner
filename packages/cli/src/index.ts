@@ -1,0 +1,280 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  applyTuningPlanToSnapshot,
+  auditDdrPcb,
+  compareAuditReports,
+  generateHtmlReport,
+  listDdrRuleProfiles,
+  planDdrTuning,
+  type DdrStandard,
+  type PcbSnapshot,
+} from '@jlc-ddr-tuner/core';
+import {
+  applyTuningPlanToLivePcb,
+  detectEdaClient,
+  EdaCliDriver,
+  extractLivePcbSnapshot,
+  generateLiveBenchmarkProject,
+  getAllBenchmarkSpecs,
+  loadSnapshotFromFile,
+  saveSnapshotToFile,
+} from '@jlc-ddr-tuner/bridge';
+
+interface ParsedArgs {
+  command: string;
+  positional: string[];
+  flags: Record<string, string | boolean>;
+}
+
+function parseArgs(argv: string[]): ParsedArgs {
+  const command = argv[0] ?? 'help';
+  const positional: string[] = [];
+  const flags: Record<string, string | boolean> = {};
+
+  for (let i = 1; i < argv.length; i++) {
+    const tok = argv[i];
+    if (tok.startsWith('--')) {
+      const eq = tok.indexOf('=');
+      if (eq !== -1) {
+        flags[tok.slice(2, eq)] = tok.slice(eq + 1);
+      } else {
+        const key = tok.slice(2);
+        const next = argv[i + 1];
+        if (next && !next.startsWith('--')) {
+          flags[key] = next;
+          i++;
+        } else {
+          flags[key] = true;
+        }
+      }
+    } else {
+      positional.push(tok);
+    }
+  }
+  return { command, positional, flags };
+}
+
+function printHelp(): void {
+  console.log(`
+jlc-ddr-tuner (嘉立创EDA DDR 布线调优助手 CLI) v1.0.0
+
+用法:
+  ddr-tuner doctor
+      检测本地嘉立创EDA专业版 (lceda-pro / easyeda-pro) 安装、桥接与运行模式
+
+  ddr-tuner profiles
+      列出内置 DDR3/DDR4 规范规则模板
+
+  ddr-tuner audit <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--session <id>] [--json out.json] [--html out.html]
+      执行全维度 DDR 合规核查（飞行时间、差分/字节组/CA 偏斜、Fly-by/T 型拓扑、3W/4W 串扰、跨分割与端接）
+
+  ddr-tuner tune <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--session <id>] [--apply] [--no-sync-rules] [--html report.html] [--json out.json]
+      生成无 DRC 冲突的 45° 倒角蛇形绕线方案；添加 --apply 事务性写回嘉立创EDA 并执行 DRC 复核与前后闭环对比
+
+  ddr-tuner ci-check <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--min-score 80]
+      CI/CD 质量门禁检查（通过返回退出码 0，失败返回 1）
+
+  ddr-tuner benchmark-gen [--out benchmarks]
+      通过嘉立创EDA专业版 CLI 自动生成 3 套真实多叠层 DDR 基准测试板 (.eprj3) 与快照
+`);
+}
+
+async function resolveSnapshot(
+  target: string | undefined,
+  sessionId: string | undefined,
+): Promise<{ snapshot: PcbSnapshot; isLiveProject: boolean; projectPath?: string }> {
+  if (sessionId) {
+    const res = await extractLivePcbSnapshot({ sessionId });
+    return { snapshot: res.snapshot, isLiveProject: true };
+  }
+  if (!target) {
+    throw new Error('请指定工程路径 (.eprj3 / .epro)、快照路径 (.json)，或传入 --session <id>');
+  }
+  if (target.toLowerCase().endsWith('.json')) {
+    return { snapshot: loadSnapshotFromFile(target), isLiveProject: false };
+  }
+  const abs = path.resolve(target);
+  const res = await extractLivePcbSnapshot({ projectPath: abs, headless: true });
+  return { snapshot: res.snapshot, isLiveProject: true, projectPath: abs };
+}
+
+function printAuditSummary(rep: ReturnType<typeof auditDdrPcb>): void {
+  console.log(`\n══════════════════════════════════════════════════════════════`);
+  console.log(` 工程: ${rep.projectName} | 标准: ${rep.standard} | 拓扑: ${rep.detectedTopology.toUpperCase()}`);
+  console.log(` 综合评分: ${rep.score}/100 (${rep.status.toUpperCase()})`);
+  console.log(`──────────────────────────────────────────────────────────────`);
+  console.log(` DDR 网络数: ${rep.summary.totalDdrNets} | 字节组: ${rep.summary.byteLaneCount} | 差分对: ${rep.summary.diffPairCount}`);
+  console.log(` 最大字节组偏斜 (DQ-DQS): ${rep.summary.worstIntraByteSkewPs} ps`);
+  console.log(` 最大差分对偏斜 (P/N):    ${rep.summary.worstDiffSkewPs} ps`);
+  console.log(` 最大 ADDR/CMD-CLK 偏斜:  ${rep.summary.worstAddrCmdSkewPs} ps`);
+  console.log(` 最小综合时序裕量:        ${rep.summary.minTimingMarginPs} ps`);
+  console.log(` 违规统计: 时序失败=${rep.summary.timingFailCount}, 跨分割=${rep.summary.referencePlaneViolationCount}, 串扰=${rep.summary.crosstalkViolationCount}, 端接/阻抗=${rep.summary.terminationFindingCount}, 原生DRC=${rep.summary.nativeDrcViolationCount}`);
+  console.log(`══════════════════════════════════════════════════════════════\n`);
+}
+
+async function main(): Promise<void> {
+  const { command, positional, flags } = parseArgs(process.argv.slice(2));
+
+  if (command === 'help' || command === '--help' || command === '-h') {
+    printHelp();
+    return;
+  }
+
+  if (command === 'doctor') {
+    const info = await detectEdaClient();
+    console.log(JSON.stringify(info, null, 2));
+    return;
+  }
+
+  if (command === 'profiles') {
+    const profiles = listDdrRuleProfiles();
+    for (const p of profiles) {
+      console.log(
+        `- ${p.id.padEnd(10)} | ${p.name} | Diff <= ${p.maxDiffIntraPairSkewPs}ps | Byte <= ±${p.maxIntraByteSkewPs}ps | CA <= ±${p.maxAddrCmdToClkSkewPs}ps | Z0=${p.singleEndedImpedanceOhm}Ω / Zdiff=${p.diffImpedanceOhm}Ω`,
+      );
+    }
+    return;
+  }
+
+  if (command === 'benchmark-gen') {
+    const outDir = typeof flags.out === 'string' ? flags.out : 'benchmarks';
+    const driver = await EdaCliDriver.create();
+    const specs = getAllBenchmarkSpecs();
+    const results = [];
+    for (const spec of specs) {
+      console.log(`[benchmark-gen] 正在生成 ${spec.id} (${spec.standard}, ${spec.copperLayers}层)...`);
+      const res = await generateLiveBenchmarkProject(spec, outDir, driver);
+      console.log(`  ✓ 工程: ${res.eprj3Path}`);
+      console.log(`  ✓ 快照: ${res.snapshotPath}`);
+      results.push({ id: spec.id, standard: spec.standard, ...res });
+    }
+    console.log(JSON.stringify({ ok: true, benchmarks: results }, null, 2));
+    return;
+  }
+
+  const standard = (typeof flags.standard === 'string' ? flags.standard : 'DDR3-1600') as DdrStandard;
+  const sessionId = typeof flags.session === 'string' ? flags.session : undefined;
+
+  if (command === 'audit' || command === 'ci-check') {
+    const { snapshot } = await resolveSnapshot(positional[0], sessionId);
+    const report = auditDdrPcb(snapshot, { standard });
+    printAuditSummary(report);
+
+    if (typeof flags.json === 'string') {
+      fs.mkdirSync(path.dirname(path.resolve(flags.json)), { recursive: true });
+      fs.writeFileSync(flags.json, JSON.stringify(report, null, 2), 'utf8');
+      console.log(`✓ JSON 报告已写入: ${flags.json}`);
+    }
+    if (typeof flags.html === 'string') {
+      fs.mkdirSync(path.dirname(path.resolve(flags.html)), { recursive: true });
+      const html = generateHtmlReport({ beforeSnapshot: snapshot, beforeAudit: report });
+      fs.writeFileSync(flags.html, html, 'utf8');
+      console.log(`✓ HTML 可视化报告已写入: ${flags.html}`);
+    }
+
+    if (command === 'ci-check') {
+      const minScore = typeof flags['min-score'] === 'string' ? Number(flags['min-score']) : 80;
+      if (report.score < minScore || report.summary.nativeDrcViolationCount > 0) {
+        console.error(
+          `[CI-FAIL] 综合评分 ${report.score} < ${minScore} 或存在原生 DRC 违规 (${report.summary.nativeDrcViolationCount})`,
+        );
+        process.exit(1);
+      }
+      console.log(`[CI-PASS] 评分 ${report.score} >= ${minScore}，DRC 违规为 0`);
+    }
+    return;
+  }
+
+  if (command === 'tune') {
+    const apply = Boolean(flags.apply);
+    const syncRules = !Boolean(flags['no-sync-rules']);
+    const { snapshot, isLiveProject, projectPath } = await resolveSnapshot(positional[0], sessionId);
+
+    const beforeAudit = auditDdrPcb(snapshot, { standard });
+    console.log('--- 优化前核查 ---');
+    printAuditSummary(beforeAudit);
+
+    const plan = planDdrTuning(snapshot, { standard });
+    console.log(
+      `调优方案已生成: 目标网络 ${plan.summary.totalNetsTargeted} 条 (完全对齐 ${plan.summary.fullyTunedNets}, 部分 ${plan.summary.partiallyTunedNets}, 受阻 ${plan.summary.blockedNets}), 替换直线 ${plan.summary.totalTracksReplaced} 段, 新增蛇形线段 ${plan.summary.totalSegmentsAdded} 段, 新增总长 ${plan.summary.totalAddedLengthMil} mil`,
+    );
+
+    let afterSnapshot: PcbSnapshot;
+    let writebackMeta: unknown = undefined;
+
+    if (apply && isLiveProject) {
+      console.log('正在以原子命令组事务性写回嘉立创EDA专业版并执行原生 DRC 复核...');
+      const wb = await applyTuningPlanToLivePcb({
+        plan,
+        sessionId,
+        projectPath,
+        syncRules,
+        saveDoc: true,
+        verifyDrc: true,
+        reExtractAfter: true,
+      });
+      writebackMeta = {
+        appliedTracksDeleted: wb.appliedTracksDeleted,
+        appliedSegmentsCreated: wb.appliedSegmentsCreated,
+        diffPairsCreated: wb.diffPairsCreated,
+        equalLengthGroupsCreated: wb.equalLengthGroupsCreated,
+        saved: wb.saved,
+        postDrcPassed: wb.postDrcPassed,
+        postDrcViolationCount: wb.postDrcViolations.length,
+      };
+      console.log('✓ 实时写回完成:', JSON.stringify(writebackMeta));
+      afterSnapshot = wb.afterSnapshot ?? applyTuningPlanToSnapshot(snapshot, plan);
+    } else {
+      afterSnapshot = applyTuningPlanToSnapshot(snapshot, plan);
+      if (apply && !isLiveProject) {
+        const outSnap = positional[0].replace(/\.json$/i, '.tuned.json');
+        saveSnapshotToFile(outSnap, afterSnapshot);
+        console.log(`✓ 已将调优后快照写入: ${outSnap}`);
+      } else {
+        console.log('(Dry-Run 仿真模式；传入 --apply 可直接写回嘉立创EDA专业版工程)');
+      }
+    }
+
+    const afterAudit = auditDdrPcb(afterSnapshot, { standard });
+    const comparison = compareAuditReports(beforeAudit, afterAudit);
+
+    console.log('--- 优化后闭环核查 ---');
+    printAuditSummary(afterAudit);
+    console.log(
+      `闭环提升: 评分 ${beforeAudit.score} → ${afterAudit.score} (${comparison.scoreDelta >= 0 ? '+' : ''}${comparison.scoreDelta}), 字节组最大偏斜 ${beforeAudit.summary.worstIntraByteSkewPs} → ${afterAudit.summary.worstIntraByteSkewPs} ps, 差分对最大偏斜 ${beforeAudit.summary.worstDiffSkewPs} → ${afterAudit.summary.worstDiffSkewPs} ps, ADDR/CMD 偏斜 ${beforeAudit.summary.worstAddrCmdSkewPs} → ${afterAudit.summary.worstAddrCmdSkewPs} ps, 最小裕量 ${beforeAudit.summary.minTimingMarginPs} → ${afterAudit.summary.minTimingMarginPs} ps`,
+    );
+
+    if (typeof flags.json === 'string') {
+      fs.mkdirSync(path.dirname(path.resolve(flags.json)), { recursive: true });
+      fs.writeFileSync(
+        flags.json,
+        JSON.stringify({ plan, comparison, writeback: writebackMeta }, null, 2),
+        'utf8',
+      );
+      console.log(`✓ 闭环对比 JSON 已写入: ${flags.json}`);
+    }
+    if (typeof flags.html === 'string') {
+      fs.mkdirSync(path.dirname(path.resolve(flags.html)), { recursive: true });
+      const html = generateHtmlReport({
+        beforeSnapshot: snapshot,
+        afterSnapshot,
+        beforeAudit,
+        afterAudit,
+        tuningPlan: plan,
+        comparison,
+      });
+      fs.writeFileSync(flags.html, html, 'utf8');
+      console.log(`✓ 交互式 HTML 闭环报告已写入: ${flags.html}`);
+    }
+    return;
+  }
+
+  throw new Error(`未知命令: ${command}。运行 ddr-tuner --help 查看用法。`);
+}
+
+main().catch((err) => {
+  console.error('[ddr-tuner ERROR]', err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});
