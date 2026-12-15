@@ -1,0 +1,127 @@
+{
+  "name": "DDR3_TBranch_DualDRAM_Benchmark_1zq63",
+  "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "created_at": "2026-12-16 02:47:08",
+  "updated_at": "2026-12-16 02:47:08",
+  "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "content": "4-Layer DDR3-1333 T-Branch Dual-DRAM benchmark with asymmetric T-branch arms and DQ skew.",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "3af3ec5cbb09a95f",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "6951ae3c3197e016": {
+        "uuid": "6951ae3c3197e016",
+        "title": "Board1",
+        "zIndex": 1
+      },
+      "569a592bad0bacaf": {
+        "uuid": "569a592bad0bacaf",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "182caadafe39974a": {
+        "uuid": "182caadafe39974a",
+        "name": "Schematic1",
+        "board": "6951ae3c3197e016",
+        "source": "",
+        "version": "1797360437004",
+        "updateTime": 1797360437004
+      },
+      "913949446d650750": {
+        "uuid": "913949446d650750",
+        "name": "Schematic1",
+        "board": "569a592bad0bacaf",
+        "source": "",
+        "version": "1797360437635",
+        "updateTime": 1797360437635
+      }
+    },
+    "sheets": {
+      "0a12f3337a6282b7": {
+        "uuid": "0a12f3337a6282b7",
+        "title": "P1",
+        "schematic_uuid": "913949446d650750",
+        "zIndex": 1,
+        "source": "",
+        "version": "1797360437635",
+        "updateTime": 1797360437635
+      },
+      "93adab8002fb91e8": {
+        "uuid": "93adab8002fb91e8",
+        "title": "P1",
+        "schematic_uuid": "182caadafe39974a",
+        "zIndex": 1,
+        "source": "",
+        "version": "1797360437004",
+        "updateTime": 1797360437004
+      }
+    },
+    "pcbs": {
+      "283ad81958ed3b72": {
+        "uuid": "283ad81958ed3b72",
+        "title": "PCB1",
+        "board": "6951ae3c3197e016",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1797360443269",
+        "updateTime": 1797360443269
+      },
+      "61ca52a084254d49": {
+        "uuid": "61ca52a084254d49",
+        "title": "PCB1_1",
+        "board": "569a592bad0bacaf",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1797360431060",
+        "updateTime": 1797360431060
+      }
+    },
+    "panels": {
+      "c5400ddcb4b803e2": {
+        "uuid": "c5400ddcb4b803e2",
+        "title": "Panel1",
+        "zIndex": null
+      }
+    },
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "0819f05c4eef4c71ace90d822a990e87"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "3af3ec5cbb09a95f",
+    "settings": {
+      "UNIVERSAL": {
+        "dataType": "UNIVERSAL",
+        "data": {
+          "allowLibRename": true,
+          "defaultNetName": true,
+          "wireMultipleNet": true,
+          "netFlagCrossLayerConnection": true,
+          "netLabelCrossPageConnection": true,
+          "busGenerateNetClass": true,
+          "relevanceDisplayRow": "SINGLE",
+          "relevanceBelongSchPage": "NAME",
+          "relevanceLocation": "ZONE",
+          "multipartCrossLayer": true,
+          "nonElectronicAddIntoBom": false,
+          "nonElectronicUpdatePcb": false
+        }
+      }
+    }
+  }
+}

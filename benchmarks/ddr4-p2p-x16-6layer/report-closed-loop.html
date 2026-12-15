@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>JLC DDR 布线调优报告 — DDR4_2400_x16_6Layer_Benchmark_1c6pm</title>
+<style>
+  :root {
+    --bg: #0b1120; --panel: #111827; --panel2: #1e293b; --border: #334155;
+    --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8;
+    --pass: #22c55e; --warn: #f59e0b; --fail: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  .container { max-width: 1320px; margin: 0 auto; padding: 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+  h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+  h2 { font-size: 16px; margin: 0 0 12px; color: #e2e8f0; border-left: 3px solid var(--accent); padding-left: 10px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .kpi-label { font-size: 12px; color: var(--muted); }
+  .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; display: flex; align-items: baseline; gap: 8px; }
+  .delta { font-size: 12px; font-weight: 600; padding: 2px 6px; border-radius: 999px; }
+  .delta-good { background: rgba(34,197,94,0.16); color: #4ade80; }
+  .delta-bad { background: rgba(239,68,68,0.16); color: #f87171; }
+  .grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; margin-bottom: 22px; }
+  @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 20px; }
+  .pcb-svg { width: 100%; height: 420px; background: #020617; border-radius: 8px; border: 1px solid #1e293b; }
+  .chart-svg { width: 100%; height: auto; max-height: 440px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #1e293b; text-align: left; }
+  th { color: var(--muted); font-weight: 600; background: #0f172a; position: sticky; top: 0; }
+  tr:hover td { background: rgba(56,189,248,0.05); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .badge-pass { background: rgba(34,197,94,0.18); color: #4ade80; }
+  .badge-warn { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .badge-fail { background: rgba(239,68,68,0.2); color: #f87171; }
+  .badge-info { background: rgba(56,189,248,0.18); color: #38bdf8; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tab-btn { background: var(--panel2); border: 1px solid var(--border); color: var(--text); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .tab-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 700; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>⚡ 嘉立创EDA DDR 布线调优分析报告 <span class="badge badge-warn">WARN</span></h1>
+      <div class="meta">工程：<strong>DDR4_2400_x16_6Layer_Benchmark_1c6pm</strong> &nbsp;|&nbsp; 协议标准：<strong>DDR4-2400</strong> &nbsp;|&nbsp; 检测拓扑：<strong>POINT-TO-POINT</strong> &nbsp;|&nbsp; 生成时间：2026-12-15T18:51:42.479Z</div>
+    </div>
+    <div class="meta">Powered by <strong>@jlc-ddr-tuner</strong> (JLCEDA Pro CLI / MCP / Extension)</div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">DDR 综合健康评分</div>
+      <div class="kpi-val">90<span style="font-size:14px;color:var(--muted)">/100</span><span class="delta delta-good">+90.0分</span></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">最大字节组内偏斜 (DQ-DQS)</div>
+      <div class="kpi-val">0.12 ps<span class="delta delta-good">-46.0 ps</span></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">最大差分对内偏斜 (P/N)</div>
+      <div class="kpi-val">0.07 ps<span class="delta delta-good">-12.3 ps</span></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">最大 ADDR/CMD-CLK 偏斜</div>
+      <div class="kpi-val">0.02 ps<span class="delta delta-good">-41.7 ps</span></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">最小综合时序裕量</div>
+      <div class="kpi-val">4.93 ps<span class="delta delta-good">+36.0 ps</span></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">跨分割 / 串扰 / 原生 DRC</div>
+      <div class="kpi-val">0 / 0 / 0</div>
+    </div>
+  </section>
+
+  <section class="grid-2">
+    <div class="card">
+      <h2>PCB 拓扑、蛇形绕线与 SI 风险可视化</h2>
+      <div class="tabs"><button class="tab-btn active" onclick="showPcb('after', this)">优化后 PCB（含蛇形绕线）</button><button class="tab-btn" onclick="showPcb('before', this)">优化前原始 PCB</button></div>
+      <div id="pcb-after"><svg viewBox="-80.0 -80.0 3360.0 2960.0" class="pcb-svg" xmlns="http://www.w3.org/2000/svg">
+<polygon points="100.0,100.0 100.0,2700.0 3100.0,2700.0 3100.0,100.0 100.0,100.0" fill="#0f172a" stroke="#eab308" stroke-width="8.40" />
+<polygon points="160.0,200.0 2840.0,200.0 2840.0,2460.0 160.0,2460.0" fill="rgba(34,197,94,0.12)" stroke="rgba(34,197,94,0.45)" stroke-dasharray="14 8" stroke-width="4.70"><title>Pour GND (Layer 15)</title></polygon>
+<polygon points="160.0,200.0 2840.0,200.0 2840.0,2460.0 160.0,2460.0" fill="rgba(34,197,94,0.12)" stroke="rgba(34,197,94,0.45)" stroke-dasharray="14 8" stroke-width="4.70"><title>Pour GND (Layer 17)</title></polygon>
+<polygon points="160.0,200.0 2840.0,200.0 2840.0,2460.0 160.0,2460.0" fill="rgba(245,158,11,0.12)" stroke="rgba(245,158,11,0.45)" stroke-dasharray="14 8" stroke-width="4.70"><title>Pour VDDQ_1V2 (Layer 18)</title></polygon>
+<line x1="520.0" y1="420.0" x2="2120.0" y2="420.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_P | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1240.0" x2="640.0" y2="1240.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_P | L1 | W=8.5mil</title></line>
+<line x1="640.0" y1="1240.0" x2="2000.0" y2="1240.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_P | L16 | W=6mil</title></line>
+<line x1="2000.0" y1="1240.0" x2="2120.0" y2="1240.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_P | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1272.0" x2="670.0" y2="1272.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L1 | W=8.5mil</title></line>
+<line x1="1910.0" y1="1272.0" x2="2060.0" y2="1272.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1400.0" x2="640.0" y2="1400.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L1 | W=8.5mil</title></line>
+<line x1="1800.0" y1="1400.0" x2="1920.0" y2="1400.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1640.0" x2="640.0" y2="1640.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L1 | W=8.5mil</title></line>
+<line x1="1740.0" y1="1640.0" x2="1860.0" y2="1640.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1760.0" x2="640.0" y2="1760.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L1 | W=8.5mil</title></line>
+<line x1="1780.0" y1="1760.0" x2="1900.0" y2="1760.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1940.0" x2="2220.0" y2="1940.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_P | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1966.0" x2="1315.5" y2="1966.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_N | L1 | W=8.5mil</title></line>
+<line x1="1315.5" y1="1966.0" x2="1326.3" y2="1976.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_N | L1 | W=8.5mil</title></line>
+<line x1="1326.3" y1="1976.8" x2="1326.3" y2="1997.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_N | L1 | W=8.5mil</title></line>
+<line x1="1326.3" y1="1997.6" x2="1337.1" y2="2008.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_N | L1 | W=8.5mil</title></line>
+<line x1="1337.1" y1="2008.4" x2="1342.9" y2="2008.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_N | L1 | W=8.5mil</title></line>
+<line x1="1342.9" y1="2008.4" x2="1353.7" y2="1997.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_N | L1 | W=8.5mil</title></line>
+<line x1="1353.7" y1="1997.6" x2="1353.7" y2="1976.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_N | L1 | W=8.5mil</title></line>
+<line x1="1353.7" y1="1976.8" x2="1364.5" y2="1966.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_N | L1 | W=8.5mil</title></line>
+<line x1="1364.5" y1="1966.0" x2="2160.0" y2="1966.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_N | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="446.0" x2="1231.0" y2="446.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1231.0" y1="446.0" x2="1239.4" y2="454.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1239.4" y1="454.3" x2="1239.4" y2="467.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1239.4" y1="467.4" x2="1247.7" y2="475.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1247.7" y1="475.8" x2="1263.3" y2="475.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1263.3" y1="475.8" x2="1271.7" y2="467.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1271.7" y1="467.4" x2="1271.7" y2="454.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1271.7" y1="454.3" x2="1280.0" y2="446.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1280.0" y1="446.0" x2="1288.3" y2="454.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1288.3" y1="454.3" x2="1288.3" y2="467.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1288.3" y1="467.4" x2="1296.7" y2="475.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1296.7" y1="475.8" x2="1312.3" y2="475.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1312.3" y1="475.8" x2="1320.6" y2="467.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1320.6" y1="467.4" x2="1320.6" y2="454.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1320.6" y1="454.3" x2="1329.0" y2="446.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="1329.0" y1="446.0" x2="2040.0" y2="446.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="670.0" y1="1272.0" x2="1232.2" y2="1272.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1232.2" y1="1272.0" x2="1236.8" y2="1276.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1236.8" y1="1276.6" x2="1236.8" y2="1283.8" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1236.8" y1="1283.8" x2="1241.4" y2="1288.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1241.4" y1="1288.4" x2="1261.6" y2="1288.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1261.6" y1="1288.4" x2="1266.2" y2="1283.8" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1266.2" y1="1283.8" x2="1266.2" y2="1276.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1266.2" y1="1276.6" x2="1275.3" y2="1267.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1275.3" y1="1267.4" x2="1275.3" y2="1260.2" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1275.3" y1="1260.2" x2="1279.9" y2="1255.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1279.9" y1="1255.6" x2="1300.1" y2="1255.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1300.1" y1="1255.6" x2="1304.7" y2="1260.2" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1304.7" y1="1260.2" x2="1304.7" y2="1267.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1304.7" y1="1267.4" x2="1313.8" y2="1276.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1313.8" y1="1276.6" x2="1313.8" y2="1283.8" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1313.8" y1="1283.8" x2="1318.4" y2="1288.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1318.4" y1="1288.4" x2="1338.6" y2="1288.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1338.6" y1="1288.4" x2="1343.2" y2="1283.8" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1343.2" y1="1283.8" x2="1343.2" y2="1276.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1343.2" y1="1276.6" x2="1347.8" y2="1272.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1347.8" y1="1272.0" x2="1910.0" y2="1272.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="520.0" y1="560.0" x2="1067.6" y2="560.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1067.6" y1="560.0" x2="1078.4" y2="570.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1078.4" y1="570.8" x2="1078.4" y2="587.9" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1078.4" y1="587.9" x2="1089.1" y2="598.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1089.1" y1="598.6" x2="1095.0" y2="598.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1095.0" y1="598.6" x2="1105.8" y2="587.9" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1105.8" y1="587.9" x2="1105.8" y2="570.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1105.8" y1="570.8" x2="1127.3" y2="549.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1127.3" y1="549.2" x2="1127.3" y2="532.1" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1127.3" y1="532.1" x2="1138.1" y2="521.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1138.1" y1="521.4" x2="1144.0" y2="521.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1144.0" y1="521.4" x2="1154.7" y2="532.1" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1154.7" y1="532.1" x2="1154.7" y2="549.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1154.7" y1="549.2" x2="1176.3" y2="570.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1176.3" y1="570.8" x2="1176.3" y2="587.9" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1176.3" y1="587.9" x2="1187.1" y2="598.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1187.1" y1="598.6" x2="1192.9" y2="598.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1192.9" y1="598.6" x2="1203.7" y2="587.9" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1203.7" y1="587.9" x2="1203.7" y2="570.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1203.7" y1="570.8" x2="1225.3" y2="549.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1225.3" y1="549.2" x2="1225.3" y2="532.1" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1225.3" y1="532.1" x2="1236.0" y2="521.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1236.0" y1="521.4" x2="1241.9" y2="521.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1241.9" y1="521.4" x2="1252.7" y2="532.1" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1252.7" y1="532.1" x2="1252.7" y2="549.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1252.7" y1="549.2" x2="1274.2" y2="570.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1274.2" y1="570.8" x2="1274.2" y2="587.9" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1274.2" y1="587.9" x2="1285.0" y2="598.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1285.0" y1="598.6" x2="1290.9" y2="598.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1290.9" y1="598.6" x2="1301.6" y2="587.9" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1301.6" y1="587.9" x2="1301.6" y2="570.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1301.6" y1="570.8" x2="1312.4" y2="560.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="1312.4" y1="560.0" x2="1860.0" y2="560.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="680.0" x2="1112.1" y2="680.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1112.1" y1="680.0" x2="1122.9" y2="690.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1122.9" y1="690.8" x2="1122.9" y2="709.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1122.9" y1="709.2" x2="1133.6" y2="720.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1133.6" y1="720.0" x2="1139.5" y2="720.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1139.5" y1="720.0" x2="1150.3" y2="709.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1150.3" y1="709.2" x2="1150.3" y2="690.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1150.3" y1="690.8" x2="1171.8" y2="669.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1171.8" y1="669.2" x2="1171.8" y2="650.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1171.8" y1="650.8" x2="1182.6" y2="640.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1182.6" y1="640.0" x2="1188.5" y2="640.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1188.5" y1="640.0" x2="1199.2" y2="650.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1199.2" y1="650.8" x2="1199.2" y2="669.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1199.2" y1="669.2" x2="1220.8" y2="690.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1220.8" y1="690.8" x2="1220.8" y2="709.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1220.8" y1="709.2" x2="1231.5" y2="720.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1231.5" y1="720.0" x2="1237.4" y2="720.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1237.4" y1="720.0" x2="1248.2" y2="709.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1248.2" y1="709.2" x2="1248.2" y2="690.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1248.2" y1="690.8" x2="1269.7" y2="669.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1269.7" y1="669.2" x2="1269.7" y2="650.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1269.7" y1="650.8" x2="1280.5" y2="640.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1280.5" y1="640.0" x2="1286.4" y2="640.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1286.4" y1="640.0" x2="1297.1" y2="650.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1297.1" y1="650.8" x2="1297.1" y2="669.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1297.1" y1="669.2" x2="1307.9" y2="680.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="1307.9" y1="680.0" x2="1900.0" y2="680.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="800.0" x2="1023.1" y2="800.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1023.1" y1="800.0" x2="1033.5" y2="810.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1033.5" y1="810.4" x2="1033.5" y2="826.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1033.5" y1="826.8" x2="1044.0" y2="837.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1044.0" y1="837.2" x2="1051.2" y2="837.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1051.2" y1="837.2" x2="1061.7" y2="826.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1061.7" y1="826.8" x2="1061.7" y2="810.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1061.7" y1="810.4" x2="1082.5" y2="789.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1082.5" y1="789.6" x2="1082.5" y2="773.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1082.5" y1="773.2" x2="1092.9" y2="762.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1092.9" y1="762.8" x2="1100.2" y2="762.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1100.2" y1="762.8" x2="1110.6" y2="773.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1110.6" y1="773.2" x2="1110.6" y2="789.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1110.6" y1="789.6" x2="1131.5" y2="810.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1131.5" y1="810.4" x2="1131.5" y2="826.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1131.5" y1="826.8" x2="1141.9" y2="837.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1141.9" y1="837.2" x2="1149.2" y2="837.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1149.2" y1="837.2" x2="1159.6" y2="826.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1159.6" y1="826.8" x2="1159.6" y2="810.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1159.6" y1="810.4" x2="1180.4" y2="789.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1180.4" y1="789.6" x2="1180.4" y2="773.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1180.4" y1="773.2" x2="1190.8" y2="762.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1190.8" y1="762.8" x2="1198.1" y2="762.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1198.1" y1="762.8" x2="1208.5" y2="773.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1208.5" y1="773.2" x2="1208.5" y2="789.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1208.5" y1="789.6" x2="1229.4" y2="810.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1229.4" y1="810.4" x2="1229.4" y2="826.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1229.4" y1="826.8" x2="1239.8" y2="837.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1239.8" y1="837.2" x2="1247.1" y2="837.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1247.1" y1="837.2" x2="1257.5" y2="826.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1257.5" y1="826.8" x2="1257.5" y2="810.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1257.5" y1="810.4" x2="1278.3" y2="789.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1278.3" y1="789.6" x2="1278.3" y2="773.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1278.3" y1="773.2" x2="1288.8" y2="762.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1288.8" y1="762.8" x2="1296.0" y2="762.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1296.0" y1="762.8" x2="1306.5" y2="773.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1306.5" y1="773.2" x2="1306.5" y2="789.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1306.5" y1="789.6" x2="1316.9" y2="800.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="1316.9" y1="800.0" x2="1820.0" y2="800.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="920.0" x2="1132.1" y2="920.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1132.1" y1="920.0" x2="1141.5" y2="929.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1141.5" y1="929.4" x2="1141.5" y2="944.1" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1141.5" y1="944.1" x2="1150.8" y2="953.5" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1150.8" y1="953.5" x2="1162.3" y2="953.5" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1162.3" y1="953.5" x2="1171.7" y2="944.1" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1171.7" y1="944.1" x2="1171.7" y2="929.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1171.7" y1="929.4" x2="1190.4" y2="910.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1190.4" y1="910.6" x2="1190.4" y2="895.9" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1190.4" y1="895.9" x2="1199.8" y2="886.5" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1199.8" y1="886.5" x2="1211.3" y2="886.5" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1211.3" y1="886.5" x2="1220.6" y2="895.9" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1220.6" y1="895.9" x2="1220.6" y2="910.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1220.6" y1="910.6" x2="1239.4" y2="929.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1239.4" y1="929.4" x2="1239.4" y2="944.1" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1239.4" y1="944.1" x2="1248.7" y2="953.5" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1248.7" y1="953.5" x2="1260.2" y2="953.5" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1260.2" y1="953.5" x2="1269.6" y2="944.1" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1269.6" y1="944.1" x2="1269.6" y2="929.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1269.6" y1="929.4" x2="1288.3" y2="910.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1288.3" y1="910.6" x2="1288.3" y2="895.9" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1288.3" y1="895.9" x2="1297.7" y2="886.5" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1297.7" y1="886.5" x2="1309.2" y2="886.5" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1309.2" y1="886.5" x2="1318.5" y2="895.9" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1318.5" y1="895.9" x2="1318.5" y2="910.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1318.5" y1="910.6" x2="1327.9" y2="920.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="1327.9" y1="920.0" x2="1940.0" y2="920.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1040.0" x2="1077.6" y2="1040.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1077.6" y1="1040.0" x2="1087.6" y2="1050.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1087.6" y1="1050.0" x2="1087.6" y2="1065.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1087.6" y1="1065.7" x2="1097.6" y2="1075.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1097.6" y1="1075.7" x2="1106.6" y2="1075.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1106.6" y1="1075.7" x2="1116.6" y2="1065.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1116.6" y1="1065.7" x2="1116.6" y2="1050.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1116.6" y1="1050.0" x2="1136.6" y2="1030.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1136.6" y1="1030.0" x2="1136.6" y2="1014.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1136.6" y1="1014.3" x2="1146.6" y2="1004.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1146.6" y1="1004.3" x2="1155.5" y2="1004.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1155.5" y1="1004.3" x2="1165.5" y2="1014.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1165.5" y1="1014.3" x2="1165.5" y2="1030.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1165.5" y1="1030.0" x2="1185.5" y2="1050.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1185.5" y1="1050.0" x2="1185.5" y2="1065.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1185.5" y1="1065.7" x2="1195.5" y2="1075.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1195.5" y1="1075.7" x2="1204.5" y2="1075.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1204.5" y1="1075.7" x2="1214.5" y2="1065.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1214.5" y1="1065.7" x2="1214.5" y2="1050.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1214.5" y1="1050.0" x2="1234.5" y2="1030.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1234.5" y1="1030.0" x2="1234.5" y2="1014.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1234.5" y1="1014.3" x2="1244.5" y2="1004.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1244.5" y1="1004.3" x2="1253.4" y2="1004.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1253.4" y1="1004.3" x2="1263.4" y2="1014.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1263.4" y1="1014.3" x2="1263.4" y2="1030.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1263.4" y1="1030.0" x2="1283.4" y2="1050.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1283.4" y1="1050.0" x2="1283.4" y2="1065.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1283.4" y1="1065.7" x2="1293.4" y2="1075.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1293.4" y1="1075.7" x2="1302.4" y2="1075.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1302.4" y1="1075.7" x2="1312.4" y2="1065.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1312.4" y1="1065.7" x2="1312.4" y2="1050.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1312.4" y1="1050.0" x2="1322.4" y2="1040.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="1322.4" y1="1040.0" x2="1880.0" y2="1040.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="640.0" y1="1400.0" x2="1123.7" y2="1400.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1123.7" y1="1400.0" x2="1132.0" y2="1408.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1132.0" y1="1408.3" x2="1132.0" y2="1421.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1132.0" y1="1421.4" x2="1140.4" y2="1429.8" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1140.4" y1="1429.8" x2="1145.6" y2="1429.8" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1145.6" y1="1429.8" x2="1153.9" y2="1421.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1153.9" y1="1421.4" x2="1153.9" y2="1408.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1153.9" y1="1408.3" x2="1170.6" y2="1391.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1170.6" y1="1391.7" x2="1170.6" y2="1378.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1170.6" y1="1378.6" x2="1178.9" y2="1370.2" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1178.9" y1="1370.2" x2="1184.1" y2="1370.2" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1184.1" y1="1370.2" x2="1192.4" y2="1378.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1192.4" y1="1378.6" x2="1192.4" y2="1391.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1192.4" y1="1391.7" x2="1209.1" y2="1408.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1209.1" y1="1408.3" x2="1209.1" y2="1421.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1209.1" y1="1421.4" x2="1217.4" y2="1429.8" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1217.4" y1="1429.8" x2="1222.6" y2="1429.8" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1222.6" y1="1429.8" x2="1230.9" y2="1421.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1230.9" y1="1421.4" x2="1230.9" y2="1408.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1230.9" y1="1408.3" x2="1247.6" y2="1391.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1247.6" y1="1391.7" x2="1247.6" y2="1378.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1247.6" y1="1378.6" x2="1255.9" y2="1370.2" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1255.9" y1="1370.2" x2="1261.1" y2="1370.2" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1261.1" y1="1370.2" x2="1269.4" y2="1378.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1269.4" y1="1378.6" x2="1269.4" y2="1391.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1269.4" y1="1391.7" x2="1286.1" y2="1408.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1286.1" y1="1408.3" x2="1286.1" y2="1421.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1286.1" y1="1421.4" x2="1294.4" y2="1429.8" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1294.4" y1="1429.8" x2="1299.6" y2="1429.8" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1299.6" y1="1429.8" x2="1308.0" y2="1421.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1308.0" y1="1421.4" x2="1308.0" y2="1408.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1308.0" y1="1408.3" x2="1316.3" y2="1400.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1316.3" y1="1400.0" x2="1800.0" y2="1400.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="520.0" y1="1520.0" x2="1148.6" y2="1520.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1148.6" y1="1520.0" x2="1158.6" y2="1530.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1158.6" y1="1530.0" x2="1158.6" y2="1545.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1158.6" y1="1545.6" x2="1168.6" y2="1555.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1168.6" y1="1555.6" x2="1177.7" y2="1555.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1177.7" y1="1555.6" x2="1187.6" y2="1545.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1187.6" y1="1545.6" x2="1187.6" y2="1530.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1187.6" y1="1530.0" x2="1207.6" y2="1510.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1207.6" y1="1510.0" x2="1207.6" y2="1494.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1207.6" y1="1494.4" x2="1217.5" y2="1484.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1217.5" y1="1484.4" x2="1226.6" y2="1484.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1226.6" y1="1484.4" x2="1236.6" y2="1494.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1236.6" y1="1494.4" x2="1236.6" y2="1510.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1236.6" y1="1510.0" x2="1256.5" y2="1530.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1256.5" y1="1530.0" x2="1256.5" y2="1545.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1256.5" y1="1545.6" x2="1266.5" y2="1555.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1266.5" y1="1555.6" x2="1275.6" y2="1555.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1275.6" y1="1555.6" x2="1285.6" y2="1545.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1285.6" y1="1545.6" x2="1285.6" y2="1530.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1285.6" y1="1530.0" x2="1305.5" y2="1510.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1305.5" y1="1510.0" x2="1305.5" y2="1494.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1305.5" y1="1494.4" x2="1315.5" y2="1484.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1315.5" y1="1484.4" x2="1324.5" y2="1484.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1324.5" y1="1484.4" x2="1334.5" y2="1494.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1334.5" y1="1494.4" x2="1334.5" y2="1510.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1334.5" y1="1510.0" x2="1354.4" y2="1530.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1354.4" y1="1530.0" x2="1354.4" y2="1545.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1354.4" y1="1545.6" x2="1364.4" y2="1555.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1364.4" y1="1555.6" x2="1373.5" y2="1555.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1373.5" y1="1555.6" x2="1383.5" y2="1545.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1383.5" y1="1545.6" x2="1383.5" y2="1530.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1383.5" y1="1530.0" x2="1403.4" y2="1510.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1403.4" y1="1510.0" x2="1403.4" y2="1494.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1403.4" y1="1494.4" x2="1413.4" y2="1484.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1413.4" y1="1484.4" x2="1422.5" y2="1484.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1422.5" y1="1484.4" x2="1432.4" y2="1494.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1432.4" y1="1494.4" x2="1432.4" y2="1510.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1432.4" y1="1510.0" x2="1452.4" y2="1530.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1452.4" y1="1530.0" x2="1452.4" y2="1545.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1452.4" y1="1545.6" x2="1462.3" y2="1555.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1462.3" y1="1555.6" x2="1471.4" y2="1555.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1471.4" y1="1555.6" x2="1481.4" y2="1545.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1481.4" y1="1545.6" x2="1481.4" y2="1530.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1481.4" y1="1530.0" x2="1491.4" y2="1520.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="1491.4" y1="1520.0" x2="2120.0" y2="1520.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="640.0" y1="1640.0" x2="1055.2" y2="1640.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1055.2" y1="1640.0" x2="1062.9" y2="1647.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1062.9" y1="1647.7" x2="1062.9" y2="1659.9" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1062.9" y1="1659.9" x2="1070.7" y2="1667.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1070.7" y1="1667.6" x2="1078.2" y2="1667.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1078.2" y1="1667.6" x2="1086.0" y2="1659.9" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1086.0" y1="1659.9" x2="1086.0" y2="1647.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1086.0" y1="1647.7" x2="1101.4" y2="1632.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1101.4" y1="1632.3" x2="1101.4" y2="1620.1" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1101.4" y1="1620.1" x2="1109.2" y2="1612.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1109.2" y1="1612.4" x2="1116.7" y2="1612.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1116.7" y1="1612.4" x2="1124.5" y2="1620.1" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1124.5" y1="1620.1" x2="1124.5" y2="1632.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1124.5" y1="1632.3" x2="1140.0" y2="1647.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1140.0" y1="1647.7" x2="1140.0" y2="1659.9" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1140.0" y1="1659.9" x2="1147.7" y2="1667.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1147.7" y1="1667.6" x2="1155.3" y2="1667.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1155.3" y1="1667.6" x2="1163.0" y2="1659.9" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1163.0" y1="1659.9" x2="1163.0" y2="1647.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1163.0" y1="1647.7" x2="1178.5" y2="1632.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1178.5" y1="1632.3" x2="1178.5" y2="1620.1" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1178.5" y1="1620.1" x2="1186.2" y2="1612.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1186.2" y1="1612.4" x2="1193.8" y2="1612.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1193.8" y1="1612.4" x2="1201.5" y2="1620.1" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1201.5" y1="1620.1" x2="1201.5" y2="1632.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1201.5" y1="1632.3" x2="1217.0" y2="1647.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1217.0" y1="1647.7" x2="1217.0" y2="1659.9" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1217.0" y1="1659.9" x2="1224.7" y2="1667.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1224.7" y1="1667.6" x2="1232.3" y2="1667.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1232.3" y1="1667.6" x2="1240.0" y2="1659.9" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1240.0" y1="1659.9" x2="1240.0" y2="1647.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1240.0" y1="1647.7" x2="1255.5" y2="1632.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1255.5" y1="1632.3" x2="1255.5" y2="1620.1" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1255.5" y1="1620.1" x2="1263.3" y2="1612.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1263.3" y1="1612.4" x2="1270.8" y2="1612.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1270.8" y1="1612.4" x2="1278.6" y2="1620.1" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1278.6" y1="1620.1" x2="1278.6" y2="1632.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1278.6" y1="1632.3" x2="1294.0" y2="1647.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1294.0" y1="1647.7" x2="1294.0" y2="1659.9" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1294.0" y1="1659.9" x2="1301.8" y2="1667.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1301.8" y1="1667.6" x2="1309.3" y2="1667.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1309.3" y1="1667.6" x2="1317.1" y2="1659.9" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1317.1" y1="1659.9" x2="1317.1" y2="1647.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1317.1" y1="1647.7" x2="1324.8" y2="1640.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1324.8" y1="1640.0" x2="1740.0" y2="1640.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="640.0" y1="1760.0" x2="1094.4" y2="1760.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1094.4" y1="1760.0" x2="1102.1" y2="1767.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1102.1" y1="1767.6" x2="1102.1" y2="1779.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1102.1" y1="1779.6" x2="1109.7" y2="1787.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1109.7" y1="1787.3" x2="1117.7" y2="1787.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1117.7" y1="1787.3" x2="1125.3" y2="1779.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1125.3" y1="1779.6" x2="1125.3" y2="1767.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1125.3" y1="1767.6" x2="1140.6" y2="1752.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1140.6" y1="1752.4" x2="1140.6" y2="1740.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1140.6" y1="1740.4" x2="1148.2" y2="1732.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1148.2" y1="1732.7" x2="1156.2" y2="1732.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1156.2" y1="1732.7" x2="1163.8" y2="1740.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1163.8" y1="1740.4" x2="1163.8" y2="1752.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1163.8" y1="1752.4" x2="1179.1" y2="1767.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1179.1" y1="1767.6" x2="1179.1" y2="1779.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1179.1" y1="1779.6" x2="1186.8" y2="1787.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1186.8" y1="1787.3" x2="1194.7" y2="1787.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1194.7" y1="1787.3" x2="1202.4" y2="1779.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1202.4" y1="1779.6" x2="1202.4" y2="1767.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1202.4" y1="1767.6" x2="1217.6" y2="1752.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1217.6" y1="1752.4" x2="1217.6" y2="1740.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1217.6" y1="1740.4" x2="1225.3" y2="1732.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1225.3" y1="1732.7" x2="1233.2" y2="1732.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1233.2" y1="1732.7" x2="1240.9" y2="1740.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1240.9" y1="1740.4" x2="1240.9" y2="1752.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1240.9" y1="1752.4" x2="1256.2" y2="1767.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1256.2" y1="1767.6" x2="1256.2" y2="1779.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1256.2" y1="1779.6" x2="1263.8" y2="1787.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1263.8" y1="1787.3" x2="1271.8" y2="1787.3" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1271.8" y1="1787.3" x2="1279.4" y2="1779.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1279.4" y1="1779.6" x2="1279.4" y2="1767.6" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1279.4" y1="1767.6" x2="1294.7" y2="1752.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1294.7" y1="1752.4" x2="1294.7" y2="1740.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1294.7" y1="1740.4" x2="1302.3" y2="1732.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1302.3" y1="1732.7" x2="1310.3" y2="1732.7" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1310.3" y1="1732.7" x2="1317.9" y2="1740.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1317.9" y1="1740.4" x2="1317.9" y2="1752.4" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1317.9" y1="1752.4" x2="1325.6" y2="1760.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1325.6" y1="1760.0" x2="1780.0" y2="1760.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="520.0" y1="2080.0" x2="1117.6" y2="2080.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1117.6" y1="2080.0" x2="1128.4" y2="2090.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1128.4" y1="2090.8" x2="1128.4" y2="2107.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1128.4" y1="2107.8" x2="1139.1" y2="2118.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1139.1" y1="2118.6" x2="1145.0" y2="2118.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1145.0" y1="2118.6" x2="1155.8" y2="2107.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1155.8" y1="2107.8" x2="1155.8" y2="2090.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1155.8" y1="2090.8" x2="1177.3" y2="2069.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1177.3" y1="2069.2" x2="1177.3" y2="2052.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1177.3" y1="2052.2" x2="1188.1" y2="2041.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1188.1" y1="2041.4" x2="1194.0" y2="2041.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1194.0" y1="2041.4" x2="1204.7" y2="2052.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1204.7" y1="2052.2" x2="1204.7" y2="2069.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1204.7" y1="2069.2" x2="1226.3" y2="2090.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1226.3" y1="2090.8" x2="1226.3" y2="2107.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1226.3" y1="2107.8" x2="1237.1" y2="2118.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1237.1" y1="2118.6" x2="1242.9" y2="2118.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1242.9" y1="2118.6" x2="1253.7" y2="2107.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1253.7" y1="2107.8" x2="1253.7" y2="2090.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1253.7" y1="2090.8" x2="1275.3" y2="2069.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1275.3" y1="2069.2" x2="1275.3" y2="2052.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1275.3" y1="2052.2" x2="1286.0" y2="2041.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1286.0" y1="2041.4" x2="1291.9" y2="2041.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1291.9" y1="2041.4" x2="1302.7" y2="2052.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1302.7" y1="2052.2" x2="1302.7" y2="2069.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1302.7" y1="2069.2" x2="1324.2" y2="2090.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1324.2" y1="2090.8" x2="1324.2" y2="2107.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1324.2" y1="2107.8" x2="1335.0" y2="2118.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1335.0" y1="2118.6" x2="1340.9" y2="2118.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1340.9" y1="2118.6" x2="1351.6" y2="2107.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1351.6" y1="2107.8" x2="1351.6" y2="2090.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1351.6" y1="2090.8" x2="1362.4" y2="2080.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="1362.4" y1="2080.0" x2="1960.0" y2="2080.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="2200.0" x2="1073.1" y2="2200.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1073.1" y1="2200.0" x2="1083.5" y2="2210.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1083.5" y1="2210.4" x2="1083.5" y2="2226.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1083.5" y1="2226.8" x2="1093.9" y2="2237.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1093.9" y1="2237.2" x2="1101.3" y2="2237.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1101.3" y1="2237.2" x2="1111.7" y2="2226.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1111.7" y1="2226.8" x2="1111.7" y2="2210.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1111.7" y1="2210.4" x2="1132.5" y2="2189.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1132.5" y1="2189.6" x2="1132.5" y2="2173.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1132.5" y1="2173.2" x2="1142.9" y2="2162.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1142.9" y1="2162.8" x2="1150.2" y2="2162.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1150.2" y1="2162.8" x2="1160.6" y2="2173.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1160.6" y1="2173.2" x2="1160.6" y2="2189.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1160.6" y1="2189.6" x2="1181.4" y2="2210.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1181.4" y1="2210.4" x2="1181.4" y2="2226.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1181.4" y1="2226.8" x2="1191.9" y2="2237.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1191.9" y1="2237.2" x2="1199.2" y2="2237.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1199.2" y1="2237.2" x2="1209.6" y2="2226.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1209.6" y1="2226.8" x2="1209.6" y2="2210.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1209.6" y1="2210.4" x2="1230.4" y2="2189.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1230.4" y1="2189.6" x2="1230.4" y2="2173.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1230.4" y1="2173.2" x2="1240.8" y2="2162.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1240.8" y1="2162.8" x2="1248.1" y2="2162.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1248.1" y1="2162.8" x2="1258.6" y2="2173.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1258.6" y1="2173.2" x2="1258.6" y2="2189.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1258.6" y1="2189.6" x2="1279.4" y2="2210.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1279.4" y1="2210.4" x2="1279.4" y2="2226.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1279.4" y1="2226.8" x2="1289.8" y2="2237.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1289.8" y1="2237.2" x2="1297.1" y2="2237.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1297.1" y1="2237.2" x2="1307.5" y2="2226.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1307.5" y1="2226.8" x2="1307.5" y2="2210.4" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1307.5" y1="2210.4" x2="1328.3" y2="2189.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1328.3" y1="2189.6" x2="1328.3" y2="2173.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1328.3" y1="2173.2" x2="1338.7" y2="2162.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1338.7" y1="2162.8" x2="1346.1" y2="2162.8" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1346.1" y1="2162.8" x2="1356.5" y2="2173.2" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1356.5" y1="2173.2" x2="1356.5" y2="2189.6" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1356.5" y1="2189.6" x2="1366.9" y2="2200.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="1366.9" y1="2200.0" x2="1920.0" y2="2200.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="2320.0" x2="1127.6" y2="2320.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1127.6" y1="2320.0" x2="1137.6" y2="2330.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1137.6" y1="2330.0" x2="1137.6" y2="2345.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1137.6" y1="2345.7" x2="1147.6" y2="2355.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1147.6" y1="2355.7" x2="1156.6" y2="2355.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1156.6" y1="2355.7" x2="1166.6" y2="2345.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1166.6" y1="2345.7" x2="1166.6" y2="2330.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1166.6" y1="2330.0" x2="1186.5" y2="2310.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1186.5" y1="2310.0" x2="1186.5" y2="2294.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1186.5" y1="2294.3" x2="1196.5" y2="2284.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1196.5" y1="2284.3" x2="1205.5" y2="2284.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1205.5" y1="2284.3" x2="1215.5" y2="2294.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1215.5" y1="2294.3" x2="1215.5" y2="2310.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1215.5" y1="2310.0" x2="1235.5" y2="2330.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1235.5" y1="2330.0" x2="1235.5" y2="2345.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1235.5" y1="2345.7" x2="1245.5" y2="2355.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1245.5" y1="2355.7" x2="1254.5" y2="2355.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1254.5" y1="2355.7" x2="1264.5" y2="2345.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1264.5" y1="2345.7" x2="1264.5" y2="2330.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1264.5" y1="2330.0" x2="1284.5" y2="2310.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1284.5" y1="2310.0" x2="1284.5" y2="2294.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1284.5" y1="2294.3" x2="1294.5" y2="2284.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1294.5" y1="2284.3" x2="1303.5" y2="2284.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1303.5" y1="2284.3" x2="1313.5" y2="2294.3" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1313.5" y1="2294.3" x2="1313.5" y2="2310.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1313.5" y1="2310.0" x2="1333.4" y2="2330.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1333.4" y1="2330.0" x2="1333.4" y2="2345.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1333.4" y1="2345.7" x2="1343.4" y2="2355.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1343.4" y1="2355.7" x2="1352.4" y2="2355.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1352.4" y1="2355.7" x2="1362.4" y2="2345.7" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1362.4" y1="2345.7" x2="1362.4" y2="2330.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1362.4" y1="2330.0" x2="1372.4" y2="2320.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<line x1="1372.4" y1="2320.0" x2="1980.0" y2="2320.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<rect x="510.6" y="410.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.A1 (DDR4_DQS0_P)</title></rect>
+<rect x="2110.6" y="410.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.G3 (DDR4_DQS0_P)</title></rect>
+<rect x="510.6" y="436.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.A2 (DDR4_DQS0_N)</title></rect>
+<rect x="2030.6" y="436.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.F3 (DDR4_DQS0_N)</title></rect>
+<rect x="510.6" y="550.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.B1 (DDR4_DQ0)</title></rect>
+<rect x="1850.6" y="550.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.B1 (DDR4_DQ0)</title></rect>
+<rect x="510.6" y="670.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.B2 (DDR4_DQ1)</title></rect>
+<rect x="1890.6" y="670.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.B2 (DDR4_DQ1)</title></rect>
+<rect x="510.6" y="790.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.B3 (DDR4_DQ2)</title></rect>
+<rect x="1810.6" y="790.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.B3 (DDR4_DQ2)</title></rect>
+<rect x="510.6" y="910.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.B4 (DDR4_DQ3)</title></rect>
+<rect x="1930.6" y="910.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.B4 (DDR4_DQ3)</title></rect>
+<rect x="510.6" y="1030.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.B5 (DDR4_DM0)</title></rect>
+<rect x="1870.6" y="1030.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.B5 (DDR4_DM0)</title></rect>
+<rect x="510.6" y="1230.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C1 (DDR4_DQS1_P)</title></rect>
+<rect x="2110.6" y="1230.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C1 (DDR4_DQS1_P)</title></rect>
+<rect x="510.6" y="1262.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C2 (DDR4_DQS1_N)</title></rect>
+<rect x="2050.6" y="1262.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C2 (DDR4_DQS1_N)</title></rect>
+<rect x="510.6" y="1390.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C3 (DDR4_DQ8)</title></rect>
+<rect x="1910.6" y="1390.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C3 (DDR4_DQ8)</title></rect>
+<rect x="510.6" y="1510.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C4 (DDR4_DQ9)</title></rect>
+<rect x="2110.6" y="1510.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C4 (DDR4_DQ9)</title></rect>
+<rect x="510.6" y="1630.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C5 (DDR4_DQ10)</title></rect>
+<rect x="1850.6" y="1630.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C5 (DDR4_DQ10)</title></rect>
+<rect x="510.6" y="1750.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C6 (DDR4_DQ11)</title></rect>
+<rect x="1890.6" y="1750.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C6 (DDR4_DQ11)</title></rect>
+<rect x="510.6" y="1930.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.D1 (DDR4_CLK_P)</title></rect>
+<rect x="2210.6" y="1930.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.K7 (DDR4_CLK_P)</title></rect>
+<rect x="510.6" y="1956.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.D2 (DDR4_CLK_N)</title></rect>
+<rect x="2150.6" y="1956.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.K8 (DDR4_CLK_N)</title></rect>
+<rect x="510.6" y="2070.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.E1 (DDR4_A0)</title></rect>
+<rect x="1950.6" y="2070.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.E1 (DDR4_A0)</title></rect>
+<rect x="510.6" y="2190.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.E2 (DDR4_A1)</title></rect>
+<rect x="1910.6" y="2190.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.E2 (DDR4_A1)</title></rect>
+<rect x="510.6" y="2310.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.E3 (DDR4_ACT_N)</title></rect>
+<rect x="1970.6" y="2310.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.E3 (DDR4_ACT_N)</title></rect>
+<rect x="370.6" y="350.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.GND1 (GND)</title></rect>
+<rect x="2240.6" y="350.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.GND1 (GND)</title></rect>
+<rect x="370.6" y="410.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.VDD1 (VDDQ_1V2)</title></rect>
+<circle cx="640.0" cy="1240.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQS1_P (10/20 mil)</title></circle>
+<circle cx="2000.0" cy="1240.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQS1_P (10/20 mil)</title></circle>
+<circle cx="670.0" cy="1272.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQS1_N (10/20 mil)</title></circle>
+<circle cx="1910.0" cy="1272.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQS1_N (10/20 mil)</title></circle>
+<circle cx="640.0" cy="1400.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ8 (10/20 mil)</title></circle>
+<circle cx="1800.0" cy="1400.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ8 (10/20 mil)</title></circle>
+<circle cx="640.0" cy="1640.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ10 (10/20 mil)</title></circle>
+<circle cx="1740.0" cy="1640.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ10 (10/20 mil)</title></circle>
+<circle cx="640.0" cy="1760.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ11 (10/20 mil)</title></circle>
+<circle cx="1780.0" cy="1760.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ11 (10/20 mil)</title></circle>
+<text x="506.0" y="1225.2" fill="#f8fafc" font-size="50.4" font-family="monospace" font-weight="700" text-anchor="middle">U1</text>
+<text x="2001.6" y="1268.8" fill="#f8fafc" font-size="50.4" font-family="monospace" font-weight="700" text-anchor="middle">U2</text>
+</svg></div>
+      <div id="pcb-before" style="display:none"><svg viewBox="-80.0 -80.0 3360.0 2960.0" class="pcb-svg" xmlns="http://www.w3.org/2000/svg">
+<polygon points="100.0,100.0 100.0,2700.0 3100.0,2700.0 3100.0,100.0 100.0,100.0" fill="#0f172a" stroke="#eab308" stroke-width="8.40" />
+<polygon points="160.0,200.0 2840.0,200.0 2840.0,2460.0 160.0,2460.0" fill="rgba(34,197,94,0.12)" stroke="rgba(34,197,94,0.45)" stroke-dasharray="14 8" stroke-width="4.70"><title>Pour GND (Layer 15)</title></polygon>
+<polygon points="160.0,200.0 2840.0,200.0 2840.0,2460.0 160.0,2460.0" fill="rgba(34,197,94,0.12)" stroke="rgba(34,197,94,0.45)" stroke-dasharray="14 8" stroke-width="4.70"><title>Pour GND (Layer 17)</title></polygon>
+<polygon points="160.0,200.0 2840.0,200.0 2840.0,2460.0 160.0,2460.0" fill="rgba(245,158,11,0.12)" stroke="rgba(245,158,11,0.45)" stroke-dasharray="14 8" stroke-width="4.70"><title>Pour VDDQ_1V2 (Layer 18)</title></polygon>
+<line x1="520.0" y1="420.0" x2="2120.0" y2="420.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_P | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="446.0" x2="2040.0" y2="446.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS0_N | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="560.0" x2="1860.0" y2="560.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ0 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="680.0" x2="1900.0" y2="680.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ1 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="800.0" x2="1820.0" y2="800.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ2 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="920.0" x2="1940.0" y2="920.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ3 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1040.0" x2="1880.0" y2="1040.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DM0 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1240.0" x2="640.0" y2="1240.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_P | L1 | W=8.5mil</title></line>
+<line x1="640.0" y1="1240.0" x2="2000.0" y2="1240.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_P | L16 | W=6mil</title></line>
+<line x1="2000.0" y1="1240.0" x2="2120.0" y2="1240.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_P | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1272.0" x2="670.0" y2="1272.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L1 | W=8.5mil</title></line>
+<line x1="670.0" y1="1272.0" x2="1910.0" y2="1272.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L16 | W=6mil</title></line>
+<line x1="1910.0" y1="1272.0" x2="2060.0" y2="1272.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQS1_N | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1400.0" x2="640.0" y2="1400.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L1 | W=8.5mil</title></line>
+<line x1="640.0" y1="1400.0" x2="1800.0" y2="1400.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L16 | W=6mil</title></line>
+<line x1="1800.0" y1="1400.0" x2="1920.0" y2="1400.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ8 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1520.0" x2="2120.0" y2="1520.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ9 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1640.0" x2="640.0" y2="1640.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L1 | W=8.5mil</title></line>
+<line x1="640.0" y1="1640.0" x2="1740.0" y2="1640.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L16 | W=6mil</title></line>
+<line x1="1740.0" y1="1640.0" x2="1860.0" y2="1640.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ10 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1760.0" x2="640.0" y2="1760.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L1 | W=8.5mil</title></line>
+<line x1="640.0" y1="1760.0" x2="1780.0" y2="1760.0" stroke="#f59e0b" stroke-width="6.05" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L16 | W=6mil</title></line>
+<line x1="1780.0" y1="1760.0" x2="1900.0" y2="1760.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_DQ11 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1940.0" x2="2220.0" y2="1940.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_P | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="1966.0" x2="2160.0" y2="1966.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_CLK_N | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="2080.0" x2="1960.0" y2="2080.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A0 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="2200.0" x2="1920.0" y2="2200.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_A1 | L1 | W=8.5mil</title></line>
+<line x1="520.0" y1="2320.0" x2="1980.0" y2="2320.0" stroke="#ef4444" stroke-width="8.50" stroke-linecap="round" opacity="0.88"><title>DDR4_ACT_N | L1 | W=8.5mil</title></line>
+<rect x="510.6" y="410.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.A1 (DDR4_DQS0_P)</title></rect>
+<rect x="2110.6" y="410.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.G3 (DDR4_DQS0_P)</title></rect>
+<rect x="510.6" y="436.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.A2 (DDR4_DQS0_N)</title></rect>
+<rect x="2030.6" y="436.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.F3 (DDR4_DQS0_N)</title></rect>
+<rect x="510.6" y="550.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.B1 (DDR4_DQ0)</title></rect>
+<rect x="1850.6" y="550.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.B1 (DDR4_DQ0)</title></rect>
+<rect x="510.6" y="670.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.B2 (DDR4_DQ1)</title></rect>
+<rect x="1890.6" y="670.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.B2 (DDR4_DQ1)</title></rect>
+<rect x="510.6" y="790.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.B3 (DDR4_DQ2)</title></rect>
+<rect x="1810.6" y="790.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.B3 (DDR4_DQ2)</title></rect>
+<rect x="510.6" y="910.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.B4 (DDR4_DQ3)</title></rect>
+<rect x="1930.6" y="910.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.B4 (DDR4_DQ3)</title></rect>
+<rect x="510.6" y="1030.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.B5 (DDR4_DM0)</title></rect>
+<rect x="1870.6" y="1030.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.B5 (DDR4_DM0)</title></rect>
+<rect x="510.6" y="1230.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C1 (DDR4_DQS1_P)</title></rect>
+<rect x="2110.6" y="1230.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C1 (DDR4_DQS1_P)</title></rect>
+<rect x="510.6" y="1262.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C2 (DDR4_DQS1_N)</title></rect>
+<rect x="2050.6" y="1262.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C2 (DDR4_DQS1_N)</title></rect>
+<rect x="510.6" y="1390.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C3 (DDR4_DQ8)</title></rect>
+<rect x="1910.6" y="1390.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C3 (DDR4_DQ8)</title></rect>
+<rect x="510.6" y="1510.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C4 (DDR4_DQ9)</title></rect>
+<rect x="2110.6" y="1510.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C4 (DDR4_DQ9)</title></rect>
+<rect x="510.6" y="1630.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C5 (DDR4_DQ10)</title></rect>
+<rect x="1850.6" y="1630.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C5 (DDR4_DQ10)</title></rect>
+<rect x="510.6" y="1750.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.C6 (DDR4_DQ11)</title></rect>
+<rect x="1890.6" y="1750.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.C6 (DDR4_DQ11)</title></rect>
+<rect x="510.6" y="1930.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.D1 (DDR4_CLK_P)</title></rect>
+<rect x="2210.6" y="1930.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.K7 (DDR4_CLK_P)</title></rect>
+<rect x="510.6" y="1956.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.D2 (DDR4_CLK_N)</title></rect>
+<rect x="2150.6" y="1956.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.K8 (DDR4_CLK_N)</title></rect>
+<rect x="510.6" y="2070.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.E1 (DDR4_A0)</title></rect>
+<rect x="1950.6" y="2070.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.E1 (DDR4_A0)</title></rect>
+<rect x="510.6" y="2190.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.E2 (DDR4_A1)</title></rect>
+<rect x="1910.6" y="2190.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.E2 (DDR4_A1)</title></rect>
+<rect x="510.6" y="2310.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.E3 (DDR4_ACT_N)</title></rect>
+<rect x="1970.6" y="2310.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.E3 (DDR4_ACT_N)</title></rect>
+<rect x="370.6" y="350.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.GND1 (GND)</title></rect>
+<rect x="2240.6" y="350.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U2.GND1 (GND)</title></rect>
+<rect x="370.6" y="410.6" width="18.8" height="18.8" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>U1.VDD1 (VDDQ_1V2)</title></rect>
+<circle cx="640.0" cy="1240.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQS1_P (10/20 mil)</title></circle>
+<circle cx="2000.0" cy="1240.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQS1_P (10/20 mil)</title></circle>
+<circle cx="670.0" cy="1272.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQS1_N (10/20 mil)</title></circle>
+<circle cx="1910.0" cy="1272.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQS1_N (10/20 mil)</title></circle>
+<circle cx="640.0" cy="1400.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ8 (10/20 mil)</title></circle>
+<circle cx="1800.0" cy="1400.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ8 (10/20 mil)</title></circle>
+<circle cx="640.0" cy="1640.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ10 (10/20 mil)</title></circle>
+<circle cx="1740.0" cy="1640.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ10 (10/20 mil)</title></circle>
+<circle cx="640.0" cy="1760.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ11 (10/20 mil)</title></circle>
+<circle cx="1780.0" cy="1760.0" r="10.1" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via DDR4_DQ11 (10/20 mil)</title></circle>
+<text x="506.0" y="1225.2" fill="#f8fafc" font-size="50.4" font-family="monospace" font-weight="700" text-anchor="middle">U1</text>
+<text x="2001.6" y="1268.8" fill="#f8fafc" font-size="50.4" font-family="monospace" font-weight="700" text-anchor="middle">U2</text>
+</svg></div>
+      <div class="legend">
+        <span><i class="dot" style="background:#ef4444"></i>Top 走线 / 跨分割告警</span>
+        <span><i class="dot" style="background:#3b82f6"></i>Bottom 走线</span>
+        <span><i class="dot" style="background:#22c55e"></i>Inner1 / GND 参考铜皮</span>
+        <span><i class="dot" style="background:#22d3ee"></i>自动生成 45° 蛇形绕线</span>
+        <span><i class="dot" style="background:#f59e0b"></i>3W/4W 串扰热点</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>时序偏斜对比（优化前 vs 优化后，单位 ps）</h2>
+      <div class="legend" style="margin-bottom:8px">
+        <span><i class="dot" style="background:#ef4444"></i>优化前超限</span>
+        <span><i class="dot" style="background:#f59e0b"></i>优化前合格</span>
+        <span><i class="dot" style="background:#22c55e"></i>优化后合格（绿区为规范窗口）</span>
+      </div>
+      <svg viewBox="0 0 805 426" class="chart-svg" xmlns="http://www.w3.org/2000/svg">
+<line x1="445" y1="12" x2="445" y2="414" stroke="#64748b" stroke-width="1" />
+<text x="445" y="10" fill="#94a3b8" font-size="10" text-anchor="middle">0 ps</text>
+<rect x="417.4" y="15" width="55.1" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="28" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR_CLK0 (Diff)</text>
+<rect x="445.0" y="17.0" width="51.1" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="25.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="28" fill="#cbd5e1" font-size="10" font-family="monospace">9.3 → 0.1 ps</text>
+<rect x="417.4" y="41" width="55.1" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="54" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR_DQS0 (Diff)</text>
+<rect x="445.0" y="43.0" width="68.1" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="51.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="54" fill="#cbd5e1" font-size="10" font-family="monospace">12.4 → 0.0 ps</text>
+<rect x="417.4" y="67" width="55.1" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="80" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR_DQS1 (Diff)</text>
+<rect x="445.0" y="69.0" width="62.4" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="77.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="80" fill="#cbd5e1" font-size="10" font-family="monospace">11.3 → 0.0 ps</text>
+<rect x="362.3" y="93" width="165.4" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="106" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_DQ0 (L0)</text>
+<rect x="257.7" y="95.0" width="187.3" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="103.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="106" fill="#cbd5e1" font-size="10" font-family="monospace">-34.0 → 0.0 ps</text>
+<rect x="362.3" y="119" width="165.4" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="132" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_DQ1 (L0)</text>
+<rect x="291.8" y="121.0" width="153.2" height="6" rx="2" fill="#ef4444" />
+<rect x="444.3" y="129.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="132" fill="#cbd5e1" font-size="10" font-family="monospace">-27.8 → -0.1 ps</text>
+<rect x="362.3" y="145" width="165.4" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="158" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_DQ2 (L0)</text>
+<rect x="223.6" y="147.0" width="221.4" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="155.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="158" fill="#cbd5e1" font-size="10" font-family="monospace">-40.2 → 0.0 ps</text>
+<rect x="362.3" y="171" width="165.4" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="184" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_DQ3 (L0)</text>
+<rect x="325.8" y="173.0" width="119.2" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="181.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="184" fill="#cbd5e1" font-size="10" font-family="monospace">-21.6 → 0.0 ps</text>
+<rect x="362.3" y="197" width="165.4" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="210" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_DM0 (L0)</text>
+<rect x="274.7" y="199.0" width="170.3" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="207.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="210" fill="#cbd5e1" font-size="10" font-family="monospace">-30.9 → 0.0 ps</text>
+<rect x="362.3" y="223" width="165.4" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="236" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_DQ8 (L1)</text>
+<rect x="287.1" y="225.0" width="157.9" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="233.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="236" fill="#cbd5e1" font-size="10" font-family="monospace">-28.6 → 0.0 ps</text>
+<rect x="362.3" y="249" width="165.4" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="262" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_DQ9 (L1)</text>
+<rect x="191.0" y="251.0" width="254.0" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="259.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="262" fill="#cbd5e1" font-size="10" font-family="monospace">-46.1 → 0.0 ps</text>
+<rect x="362.3" y="275" width="165.4" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="288" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_DQ10 (L1)</text>
+<rect x="230.3" y="277.0" width="214.7" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="285.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="288" fill="#cbd5e1" font-size="10" font-family="monospace">-39.0 → 0.0 ps</text>
+<rect x="362.3" y="301" width="165.4" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="314" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_DQ11 (L1)</text>
+<rect x="268.2" y="303.0" width="176.8" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="311.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="314" fill="#cbd5e1" font-size="10" font-family="monospace">-32.1 → 0.0 ps</text>
+<rect x="279.6" y="327" width="330.7" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="340" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_A0 (CA)</text>
+<rect x="249.2" y="329.0" width="195.8" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="337.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="340" fill="#cbd5e1" font-size="10" font-family="monospace">-35.5 → 0.0 ps</text>
+<rect x="279.6" y="353" width="330.7" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="366" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_A1 (CA)</text>
+<rect x="215.1" y="355.0" width="229.9" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="363.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="366" fill="#cbd5e1" font-size="10" font-family="monospace">-41.7 → 0.0 ps</text>
+<rect x="279.6" y="379" width="330.7" height="18" fill="rgba(34,197,94,0.10)" />
+<text x="167" y="392" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">DDR4_ACT_N (CA)</text>
+<rect x="266.2" y="381.0" width="178.8" height="6" rx="2" fill="#ef4444" />
+<rect x="445.0" y="389.0" width="2.0" height="6" rx="2" fill="#22c55e" />
+<text x="723" y="392" fill="#cbd5e1" font-size="10" font-family="monospace">-32.4 → 0.0 ps</text>
+</svg>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>物理叠层传播模型（Hammerstad-Jensen / IPC-2141）</h2>
+    <table>
+      <thead><tr><th>层 ID</th><th>层名</th><th>传输线结构</th><th>参考层</th><th>介质厚 H (mil)</th><th>介电常数 εr / εeff</th><th>传播延时 (ps/mil)</th><th>典型线宽 (mil)</th><th>估算阻抗 Z0 (Ω)</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="mono">L1</td>
+          <td>TopLayer (JLC 6L-3313)</td>
+          <td>microstrip</td>
+          <td class="mono">L15</td>
+          <td class="mono">3.8</td>
+          <td class="mono">4.1 / 3.325</td>
+          <td class="mono"><strong>0.15449</strong></td>
+          <td class="mono">8.5</td>
+          <td class="mono">43.16 Ω</td>
+        </tr><tr>
+          <td class="mono">L15</td>
+          <td>InnerLayer1_GND</td>
+          <td>stripline</td>
+          <td class="mono">L1, L16</td>
+          <td class="mono">3.8 / 5.2</td>
+          <td class="mono">4.1 / 4.1</td>
+          <td class="mono"><strong>0.17156</strong></td>
+          <td class="mono">5.5</td>
+          <td class="mono">36.9 Ω</td>
+        </tr><tr>
+          <td class="mono">L16</td>
+          <td>InnerLayer2_SIG</td>
+          <td>stripline</td>
+          <td class="mono">L15, L17</td>
+          <td class="mono">4.5 / 4.5</td>
+          <td class="mono">4.1 / 4.1</td>
+          <td class="mono"><strong>0.17156</strong></td>
+          <td class="mono">6</td>
+          <td class="mono">35.86 Ω</td>
+        </tr><tr>
+          <td class="mono">L17</td>
+          <td>InnerLayer3_GND</td>
+          <td>stripline</td>
+          <td class="mono">L16, L18</td>
+          <td class="mono">4.5 / 5.2</td>
+          <td class="mono">4.1 / 4.1</td>
+          <td class="mono"><strong>0.17156</strong></td>
+          <td class="mono">5.5</td>
+          <td class="mono">39.62 Ω</td>
+        </tr><tr>
+          <td class="mono">L18</td>
+          <td>InnerLayer4_PWR</td>
+          <td>stripline</td>
+          <td class="mono">L17, L2</td>
+          <td class="mono">5.2 / 3.8</td>
+          <td class="mono">4.1 / 4.1</td>
+          <td class="mono"><strong>0.17156</strong></td>
+          <td class="mono">5.5</td>
+          <td class="mono">36.9 Ω</td>
+        </tr><tr>
+          <td class="mono">L2</td>
+          <td>BottomLayer (JLC 6L-3313)</td>
+          <td>microstrip</td>
+          <td class="mono">L18</td>
+          <td class="mono">3.8</td>
+          <td class="mono">4.1 / 3.325</td>
+          <td class="mono"><strong>0.15449</strong></td>
+          <td class="mono">8.5</td>
+          <td class="mono">43.16 Ω</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>自动蛇形绕线调优闭环明细（共目标 15 条网络，新增总长 3219.01 mil）</h2>
+    <table>
+      <thead><tr><th>网络</th><th>调优目标</th><th>原延时 (ps)</th><th>目标延时 (ps)</th><th>需补 (ps)</th><th>实际补偿 (ps)</th><th>残余误差 (ps)</th><th>绕线波峰/幅值</th><th>状态</th></tr></thead>
+      <tbody>
+        <tr>
+              <td class="mono"><strong>DDR4_CLK_N</strong></td>
+              <td>diff-intra-pair</td>
+              <td class="mono">253.36</td>
+              <td class="mono">262.63</td>
+              <td class="mono">+9.27</td>
+              <td class="mono">+9.2</td>
+              <td class="mono">0.07</td>
+              <td class="mono">1 峰 / 42.39 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_DQS0_N</strong></td>
+              <td>diff-intra-pair</td>
+              <td class="mono">234.82</td>
+              <td class="mono">247.18</td>
+              <td class="mono">+12.36</td>
+              <td class="mono">+12.36</td>
+              <td class="mono">0</td>
+              <td class="mono">2 峰 / 29.77 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_DQS1_N</strong></td>
+              <td>diff-intra-pair</td>
+              <td class="mono">287.6</td>
+              <td class="mono">298.92</td>
+              <td class="mono">+11.32</td>
+              <td class="mono">+11.32</td>
+              <td class="mono">0</td>
+              <td class="mono">3 峰 / 16.37 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_DQ0</strong></td>
+              <td>intra-byte-skew</td>
+              <td class="mono">207.02</td>
+              <td class="mono">247.18</td>
+              <td class="mono">+40.16</td>
+              <td class="mono">+40.19</td>
+              <td class="mono">0</td>
+              <td class="mono">5 峰 / 38.63 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_DQ1</strong></td>
+              <td>intra-byte-skew</td>
+              <td class="mono">213.2</td>
+              <td class="mono">247.18</td>
+              <td class="mono">+33.98</td>
+              <td class="mono">+33.86</td>
+              <td class="mono">0.12</td>
+              <td class="mono">4 峰 / 40.02 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_DQ2</strong></td>
+              <td>intra-byte-skew</td>
+              <td class="mono">200.84</td>
+              <td class="mono">247.18</td>
+              <td class="mono">+46.34</td>
+              <td class="mono">+46.34</td>
+              <td class="mono">0</td>
+              <td class="mono">6 峰 / 37.2 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_DQ3</strong></td>
+              <td>intra-byte-skew</td>
+              <td class="mono">219.38</td>
+              <td class="mono">247.18</td>
+              <td class="mono">+27.8</td>
+              <td class="mono">+27.8</td>
+              <td class="mono">0</td>
+              <td class="mono">4 峰 / 33.47 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_DM0</strong></td>
+              <td>intra-byte-skew</td>
+              <td class="mono">210.11</td>
+              <td class="mono">247.18</td>
+              <td class="mono">+37.07</td>
+              <td class="mono">+37.07</td>
+              <td class="mono">0</td>
+              <td class="mono">5 峰 / 35.71 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_DQ8</strong></td>
+              <td>intra-byte-skew</td>
+              <td class="mono">264.61</td>
+              <td class="mono">298.92</td>
+              <td class="mono">+34.31</td>
+              <td class="mono">+34.31</td>
+              <td class="mono">0</td>
+              <td class="mono">5 峰 / 29.76 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_DQ9</strong></td>
+              <td>intra-byte-skew</td>
+              <td class="mono">247.18</td>
+              <td class="mono">298.92</td>
+              <td class="mono">+51.74</td>
+              <td class="mono">+51.74</td>
+              <td class="mono">0</td>
+              <td class="mono">7 峰 / 35.6 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_DQ10</strong></td>
+              <td>intra-byte-skew</td>
+              <td class="mono">254.31</td>
+              <td class="mono">298.92</td>
+              <td class="mono">+44.61</td>
+              <td class="mono">+44.61</td>
+              <td class="mono">0</td>
+              <td class="mono">7 峰 / 27.64 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_DQ11</strong></td>
+              <td>intra-byte-skew</td>
+              <td class="mono">261.18</td>
+              <td class="mono">298.92</td>
+              <td class="mono">+37.74</td>
+              <td class="mono">+37.74</td>
+              <td class="mono">0</td>
+              <td class="mono">6 峰 / 27.28 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_A0</strong></td>
+              <td>addr-cmd-skew</td>
+              <td class="mono">222.47</td>
+              <td class="mono">262.6</td>
+              <td class="mono">+40.13</td>
+              <td class="mono">+40.15</td>
+              <td class="mono">0</td>
+              <td class="mono">5 峰 / 38.61 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_A1</strong></td>
+              <td>addr-cmd-skew</td>
+              <td class="mono">216.29</td>
+              <td class="mono">262.6</td>
+              <td class="mono">+46.31</td>
+              <td class="mono">+46.31</td>
+              <td class="mono">0</td>
+              <td class="mono">6 峰 / 37.17 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr><tr>
+              <td class="mono"><strong>DDR4_ACT_N</strong></td>
+              <td>addr-cmd-skew</td>
+              <td class="mono">225.56</td>
+              <td class="mono">262.6</td>
+              <td class="mono">+37.04</td>
+              <td class="mono">+37.04</td>
+              <td class="mono">0</td>
+              <td class="mono">5 峰 / 35.68 mil</td>
+              <td><span class="badge badge-pass">PASS</span></td>
+            </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>合规核查与 SI 风险清单（共 5 项）</h2>
+    <table>
+      <thead><tr><th>编号</th><th>分类</th><th>严重度</th><th>网络</th><th>标题与详情</th><th>工程优化建议</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="mono">F-1</td>
+          <td>impedance</td>
+          <td><span class="badge badge-warn">WARN</span></td>
+          <td class="mono">DDR4_DQ10</td>
+          <td><strong>特征阻抗偏离: DDR4_DQ10</strong><div class="muted" style="font-size:12px">实测 34.29 Ω，目标范围 36.0-44.0 Ω</div></td>
+          <td style="font-size:12px">网络 DDR4_DQ10 在层 16 线宽 6.4 mil 估算特征阻抗为 34.29 Ω（目标 40 ±10% Ω），建议依据当前叠层微调线宽。</td>
+        </tr><tr>
+          <td class="mono">F-2</td>
+          <td>impedance</td>
+          <td><span class="badge badge-warn">WARN</span></td>
+          <td class="mono">DDR4_DQ11</td>
+          <td><strong>特征阻抗偏离: DDR4_DQ11</strong><div class="muted" style="font-size:12px">实测 34.29 Ω，目标范围 36.0-44.0 Ω</div></td>
+          <td style="font-size:12px">网络 DDR4_DQ11 在层 16 线宽 6.4 mil 估算特征阻抗为 34.29 Ω（目标 40 ±10% Ω），建议依据当前叠层微调线宽。</td>
+        </tr><tr>
+          <td class="mono">F-3</td>
+          <td>impedance</td>
+          <td><span class="badge badge-warn">WARN</span></td>
+          <td class="mono">DDR4_DQ8</td>
+          <td><strong>特征阻抗偏离: DDR4_DQ8</strong><div class="muted" style="font-size:12px">实测 34.29 Ω，目标范围 36.0-44.0 Ω</div></td>
+          <td style="font-size:12px">网络 DDR4_DQ8 在层 16 线宽 6.4 mil 估算特征阻抗为 34.29 Ω（目标 40 ±10% Ω），建议依据当前叠层微调线宽。</td>
+        </tr><tr>
+          <td class="mono">F-4</td>
+          <td>impedance</td>
+          <td><span class="badge badge-warn">WARN</span></td>
+          <td class="mono">DDR4_DQS1_N</td>
+          <td><strong>特征阻抗偏离: DDR4_DQS1_N</strong><div class="muted" style="font-size:12px">实测 33.91 Ω，目标范围 36.0-44.0 Ω</div></td>
+          <td style="font-size:12px">网络 DDR4_DQS1_N 在层 16 线宽 6.5 mil 估算特征阻抗为 33.91 Ω（目标 40 ±10% Ω），建议依据当前叠层微调线宽。</td>
+        </tr><tr>
+          <td class="mono">F-5</td>
+          <td>impedance</td>
+          <td><span class="badge badge-warn">WARN</span></td>
+          <td class="mono">DDR4_DQS1_P</td>
+          <td><strong>特征阻抗偏离: DDR4_DQS1_P</strong><div class="muted" style="font-size:12px">实测 34.29 Ω，目标范围 36.0-44.0 Ω</div></td>
+          <td style="font-size:12px">网络 DDR4_DQS1_P 在层 16 线宽 6.4 mil 估算特征阻抗为 34.29 Ω（目标 40 ±10% Ω），建议依据当前叠层微调线宽。</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+<script>
+function showPcb(mode, btn) {
+  document.getElementById('pcb-after').style.display = mode === 'after' ? 'block' : 'none';
+  var bef = document.getElementById('pcb-before');
+  if (bef) bef.style.display = mode === 'before' ? 'block' : 'none';
+  document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active');
+}
+</script>
+</body>
+</html>
