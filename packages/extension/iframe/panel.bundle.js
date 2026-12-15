@@ -1,0 +1,3422 @@
+"use strict";
+(() => {
+  // ../core/dist/types.js
+  var MM_TO_MIL = 1 / 0.0254;
+  var C0_MIL_PER_PS = 11.802852677165355;
+
+  // ../core/dist/rules/presets.js
+  var DDR_RULE_PROFILES = {
+    "DDR3-1333": {
+      id: "DDR3-1333",
+      name: "DDR3-1333 (667 MHz CK, 1333 MT/s)",
+      dataRateMtps: 1333,
+      clockFreqMhz: 666.7,
+      bitPeriodPs: 750,
+      defaultTopology: "t-branch",
+      singleEndedImpedanceOhm: 50,
+      diffImpedanceOhm: 100,
+      impedanceTolerancePct: 10,
+      maxDiffIntraPairSkewPs: 10,
+      maxIntraByteSkewPs: 25,
+      maxAddrCmdToClkSkewPs: 50,
+      flyByClkMinusDqsWindowPs: [-100, 300],
+      maxTBranchArmSkewPs: 15,
+      maxFlyByTapStubMil: 250,
+      crosstalkMinSpacingRatio: 3,
+      crosstalkMaxParallelRunMil: 500,
+      minViaStubResonanceGhz: 4,
+      requireVttTerminationForFlyBy: true,
+      vttResistorRangeOhm: [33, 56],
+      maxVttDistanceFromLastDramMil: 600,
+      tuning: {
+        minClearanceMil: 7.5,
+        meanderPitchMultiplier: 3,
+        maxAmplitudeMil: 120,
+        minAmplitudeMil: 18,
+        chamferRatio: 0.25,
+        preferredEndMarginMil: 25
+      }
+    },
+    "DDR3-1600": {
+      id: "DDR3-1600",
+      name: "DDR3-1600 (800 MHz CK, 1600 MT/s)",
+      dataRateMtps: 1600,
+      clockFreqMhz: 800,
+      bitPeriodPs: 625,
+      defaultTopology: "fly-by",
+      singleEndedImpedanceOhm: 50,
+      diffImpedanceOhm: 100,
+      impedanceTolerancePct: 10,
+      maxDiffIntraPairSkewPs: 8,
+      maxIntraByteSkewPs: 20,
+      maxAddrCmdToClkSkewPs: 40,
+      flyByClkMinusDqsWindowPs: [-80, 260],
+      maxTBranchArmSkewPs: 12,
+      maxFlyByTapStubMil: 200,
+      crosstalkMinSpacingRatio: 3,
+      crosstalkMaxParallelRunMil: 400,
+      minViaStubResonanceGhz: 5,
+      requireVttTerminationForFlyBy: true,
+      vttResistorRangeOhm: [33, 56],
+      maxVttDistanceFromLastDramMil: 500,
+      tuning: {
+        minClearanceMil: 7.5,
+        meanderPitchMultiplier: 3,
+        maxAmplitudeMil: 110,
+        minAmplitudeMil: 16,
+        chamferRatio: 0.25,
+        preferredEndMarginMil: 22
+      }
+    },
+    "DDR4-2400": {
+      id: "DDR4-2400",
+      name: "DDR4-2400 (1200 MHz CK, 2400 MT/s)",
+      dataRateMtps: 2400,
+      clockFreqMhz: 1200,
+      bitPeriodPs: 416.7,
+      defaultTopology: "fly-by",
+      singleEndedImpedanceOhm: 40,
+      diffImpedanceOhm: 80,
+      impedanceTolerancePct: 10,
+      maxDiffIntraPairSkewPs: 5,
+      maxIntraByteSkewPs: 15,
+      maxAddrCmdToClkSkewPs: 30,
+      flyByClkMinusDqsWindowPs: [-50, 220],
+      maxTBranchArmSkewPs: 8,
+      maxFlyByTapStubMil: 150,
+      crosstalkMinSpacingRatio: 3.5,
+      crosstalkMaxParallelRunMil: 300,
+      minViaStubResonanceGhz: 7.5,
+      requireVttTerminationForFlyBy: true,
+      vttResistorRangeOhm: [33, 47],
+      maxVttDistanceFromLastDramMil: 400,
+      tuning: {
+        minClearanceMil: 7,
+        meanderPitchMultiplier: 3.2,
+        maxAmplitudeMil: 95,
+        minAmplitudeMil: 14,
+        chamferRatio: 0.28,
+        preferredEndMarginMil: 20
+      }
+    },
+    "DDR4-3200": {
+      id: "DDR4-3200",
+      name: "DDR4-3200 (1600 MHz CK, 3200 MT/s)",
+      dataRateMtps: 3200,
+      clockFreqMhz: 1600,
+      bitPeriodPs: 312.5,
+      defaultTopology: "fly-by",
+      singleEndedImpedanceOhm: 40,
+      diffImpedanceOhm: 80,
+      impedanceTolerancePct: 8,
+      maxDiffIntraPairSkewPs: 3.5,
+      maxIntraByteSkewPs: 10,
+      maxAddrCmdToClkSkewPs: 20,
+      flyByClkMinusDqsWindowPs: [-40, 180],
+      maxTBranchArmSkewPs: 6,
+      maxFlyByTapStubMil: 120,
+      crosstalkMinSpacingRatio: 4,
+      crosstalkMaxParallelRunMil: 250,
+      minViaStubResonanceGhz: 10,
+      requireVttTerminationForFlyBy: true,
+      vttResistorRangeOhm: [33, 45],
+      maxVttDistanceFromLastDramMil: 350,
+      tuning: {
+        minClearanceMil: 4.5,
+        meanderPitchMultiplier: 3.5,
+        maxAmplitudeMil: 85,
+        minAmplitudeMil: 12,
+        chamferRatio: 0.3,
+        preferredEndMarginMil: 18
+      }
+    }
+  };
+  function getDdrRuleProfile(standard = "DDR3-1600", overrides) {
+    const base = DDR_RULE_PROFILES[standard];
+    if (!base) {
+      throw new Error(`Unknown DDR standard: ${standard}`);
+    }
+    if (!overrides)
+      return structuredClone(base);
+    return {
+      ...structuredClone(base),
+      ...overrides,
+      tuning: {
+        ...base.tuning,
+        ...overrides.tuning ?? {}
+      }
+    };
+  }
+
+  // ../core/dist/geometry/geom.js
+  function dist2D(a, b) {
+    return Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  function dot2D(ax, ay, bx, by) {
+    return ax * bx + ay * by;
+  }
+  function cross2D(ax, ay, bx, by) {
+    return ax * by - ay * bx;
+  }
+  function midpoint2D(a, b) {
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+  function pointToSegmentDistance(p, a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-12) {
+      return { distance: dist2D(p, a), t: 0, closest: { ...a } };
+    }
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
+    const closest = { x: a.x + t * dx, y: a.y + t * dy };
+    return { distance: dist2D(p, closest), t, closest };
+  }
+  function segmentsIntersect(a1, a2, b1, b2) {
+    const d1 = cross2D(b2.x - b1.x, b2.y - b1.y, a1.x - b1.x, a1.y - b1.y);
+    const d2 = cross2D(b2.x - b1.x, b2.y - b1.y, a2.x - b1.x, a2.y - b1.y);
+    const d3 = cross2D(a2.x - a1.x, a2.y - a1.y, b1.x - a1.x, b1.y - a1.y);
+    const d4 = cross2D(a2.x - a1.x, a2.y - a1.y, b2.x - a1.x, b2.y - a1.y);
+    if ((d1 > 0 && d2 < 0 || d1 < 0 && d2 > 0) && (d3 > 0 && d4 < 0 || d3 < 0 && d4 > 0)) {
+      return true;
+    }
+    const eps = 1e-6;
+    if (Math.abs(d1) < eps && onSegment(a1, b1, b2))
+      return true;
+    if (Math.abs(d2) < eps && onSegment(a2, b1, b2))
+      return true;
+    if (Math.abs(d3) < eps && onSegment(b1, a1, a2))
+      return true;
+    if (Math.abs(d4) < eps && onSegment(b2, a1, a2))
+      return true;
+    return false;
+  }
+  function onSegment(p, a, b) {
+    const eps = 1e-6;
+    return p.x >= Math.min(a.x, b.x) - eps && p.x <= Math.max(a.x, b.x) + eps && p.y >= Math.min(a.y, b.y) - eps && p.y <= Math.max(a.y, b.y) + eps;
+  }
+  function segmentToSegmentDistance(a1, a2, b1, b2) {
+    if (segmentsIntersect(a1, a2, b1, b2))
+      return 0;
+    return Math.min(pointToSegmentDistance(a1, b1, b2).distance, pointToSegmentDistance(a2, b1, b2).distance, pointToSegmentDistance(b1, a1, a2).distance, pointToSegmentDistance(b2, a1, a2).distance);
+  }
+  function parallelOverlapMetrics(a1, a2, b1, b2, maxAngleDeg = 12) {
+    const ax = a2.x - a1.x;
+    const ay = a2.y - a1.y;
+    const bx = b2.x - b1.x;
+    const by = b2.y - b1.y;
+    const lenA = Math.hypot(ax, ay);
+    const lenB = Math.hypot(bx, by);
+    if (lenA < 1e-4 || lenB < 1e-4) {
+      return { isParallel: false, parallelLengthMil: 0, centerSpacingMil: Infinity, overlapMidpoint: a1 };
+    }
+    const uAx = ax / lenA;
+    const uAy = ay / lenA;
+    const uBx = bx / lenB;
+    const uBy = by / lenB;
+    const cosTheta = Math.abs(dot2D(uAx, uAy, uBx, uBy));
+    const minCos = Math.cos(maxAngleDeg * Math.PI / 180);
+    if (cosTheta < minCos) {
+      return { isParallel: false, parallelLengthMil: 0, centerSpacingMil: Infinity, overlapMidpoint: a1 };
+    }
+    const p1 = (b1.x - a1.x) * uAx + (b1.y - a1.y) * uAy;
+    const p2 = (b2.x - a1.x) * uAx + (b2.y - a1.y) * uAy;
+    const lo = Math.max(0, Math.min(p1, p2));
+    const hi = Math.min(lenA, Math.max(p1, p2));
+    const overlap = Math.max(0, hi - lo);
+    if (overlap <= 1e-3) {
+      return { isParallel: false, parallelLengthMil: 0, centerSpacingMil: Infinity, overlapMidpoint: a1 };
+    }
+    const midProj = (lo + hi) / 2;
+    const ptOnA = { x: a1.x + uAx * midProj, y: a1.y + uAy * midProj };
+    const dToB = pointToSegmentDistance(ptOnA, b1, b2);
+    return {
+      isParallel: true,
+      parallelLengthMil: overlap,
+      centerSpacingMil: dToB.distance,
+      overlapMidpoint: midpoint2D(ptOnA, dToB.closest)
+    };
+  }
+  function pointInRing(pt, ring) {
+    if (ring.length < 3)
+      return false;
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i].x;
+      const yi = ring[i].y;
+      const xj = ring[j].x;
+      const yj = ring[j].y;
+      if (pointToSegmentDistance(pt, ring[j], ring[i]).distance < 0.05) {
+        return true;
+      }
+      const intersect = yi > pt.y !== yj > pt.y && pt.x < (xj - xi) * (pt.y - yi) / (yj - yi + 1e-15) + xi;
+      if (intersect)
+        inside = !inside;
+    }
+    return inside;
+  }
+  function pointInPolygon(pt, poly) {
+    if (!pointInRing(pt, poly.points))
+      return false;
+    if (poly.holes) {
+      for (const hole of poly.holes) {
+        if (pointInRing(pt, hole))
+          return false;
+      }
+    }
+    return true;
+  }
+  function polygonBBox(poly) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const p of poly.points) {
+      if (p.x < minX)
+        minX = p.x;
+      if (p.y < minY)
+        minY = p.y;
+      if (p.x > maxX)
+        maxX = p.x;
+      if (p.y > maxY)
+        maxY = p.y;
+    }
+    return { minX, minY, maxX, maxY };
+  }
+  function bboxOverlaps(a, b, pad = 0) {
+    return !(a.maxX + pad < b.minX || a.minX - pad > b.maxX || a.maxY + pad < b.minY || a.minY - pad > b.maxY);
+  }
+  function segmentBBox(a, b, pad = 0) {
+    return {
+      minX: Math.min(a.x, b.x) - pad,
+      minY: Math.min(a.y, b.y) - pad,
+      maxX: Math.max(a.x, b.x) + pad,
+      maxY: Math.max(a.y, b.y) + pad
+    };
+  }
+
+  // ../core/dist/physics/stackup.js
+  var DEFAULT_FR4_ER = 4.2;
+  var DEFAULT_OUTER_COPPER_MIL = 1.378;
+  var DEFAULT_INNER_COPPER_MIL = 0.689;
+  var DEFAULT_PREPREG_MIL = 4.5;
+  function calcMicrostrip(widthMil, heightMil, copperThicknessMil, er) {
+    const w = Math.max(widthMil, 1);
+    const h = Math.max(heightMil, 1);
+    const t = Math.max(copperThicknessMil, 0.2);
+    const wEff = w + t / Math.PI * (1 + Math.log(2 * h / t));
+    const u = wEff / h;
+    const a = 1 + 1 / 49 * Math.log((u ** 4 + (u / 52) ** 2) / (u ** 4 + 0.432)) + 1 / 18.7 * Math.log(1 + (u / 18.1) ** 3);
+    const b = 0.564 * ((er - 0.9) / (er + 3)) ** 0.053;
+    const erEff = (er + 1) / 2 + (er - 1) / 2 * (1 + 10 / u) ** (-a * b);
+    const fu = 6 + (2 * Math.PI - 6) * Math.exp(-((30.666 / u) ** 0.7528));
+    const z0FreeSpace = 60 * Math.log(fu / u + Math.sqrt(1 + (2 / u) ** 2));
+    const z0Ohm = z0FreeSpace / Math.sqrt(erEff);
+    const erEffWithMask = erEff + 0.12;
+    const delayPsPerMil = Math.sqrt(erEffWithMask) / C0_MIL_PER_PS;
+    return {
+      z0Ohm: Number(z0Ohm.toFixed(2)),
+      erEffective: Number(erEffWithMask.toFixed(3)),
+      delayPsPerMil: Number(delayPsPerMil.toFixed(5))
+    };
+  }
+  function calcStripline(widthMil, h1Mil, h2Mil, copperThicknessMil, er) {
+    const w = Math.max(widthMil, 1);
+    const h1 = Math.max(h1Mil, 1);
+    const h2 = Math.max(h2Mil, 1);
+    const t = Math.max(copperThicknessMil, 0.2);
+    const b = h1 + h2 + t;
+    const hMin = Math.min(h1, h2);
+    const hMax = Math.max(h1, h2);
+    const asymmetry = Math.min(0.45, Math.abs(hMax - hMin) / (2 * b));
+    const bEff = b * (1 - 0.55 * asymmetry);
+    const denom = 0.67 * Math.PI * (0.8 * w + t);
+    const ratio = Math.max(1.15, 4 * bEff / denom);
+    const z0Ohm = 60 / Math.sqrt(er) * Math.log(ratio);
+    const delayPsPerMil = Math.sqrt(er) / C0_MIL_PER_PS;
+    return {
+      z0Ohm: Number(z0Ohm.toFixed(2)),
+      erEffective: Number(er.toFixed(3)),
+      delayPsPerMil: Number(delayPsPerMil.toFixed(5))
+    };
+  }
+  function calcDifferentialImpedance(z0Ohm, spacingMil, structure, dielectricHeightMil, totalPlaneSpacingMil) {
+    const s = Math.max(spacingMil, 1);
+    if (structure === "microstrip") {
+      const h = Math.max(dielectricHeightMil, 1);
+      const zDiff2 = 2 * z0Ohm * (1 - 0.48 * Math.exp(-0.96 * (s / h)));
+      return Number(zDiff2.toFixed(2));
+    }
+    const b = Math.max(totalPlaneSpacingMil ?? dielectricHeightMil * 2.2, 2);
+    const zDiff = 2 * z0Ohm * (1 - 0.347 * Math.exp(-2.9 * (s / b)));
+    return Number(zDiff.toFixed(2));
+  }
+  function calcViaDelayAndStub(stackup, activeLayers) {
+    const sorted = [...stackup.layers].sort((a, b) => a.zIndex - b.zIndex);
+    const layerZCenter = /* @__PURE__ */ new Map();
+    let zCursor = 0;
+    let erWeightedSum = 0;
+    let dielectricSum = 0;
+    for (const layer of sorted) {
+      const mid = zCursor + layer.thicknessMil / 2;
+      if (layer.kind === "copper") {
+        layerZCenter.set(layer.layerId, mid);
+      } else if (layer.kind === "dielectric") {
+        erWeightedSum += (layer.permittivity || DEFAULT_FR4_ER) * layer.thicknessMil;
+        dielectricSum += layer.thicknessMil;
+      }
+      zCursor += layer.thicknessMil;
+    }
+    const totalThickness = stackup.totalThicknessMil > 0 ? stackup.totalThicknessMil : Math.max(zCursor, 62.99);
+    const avgEr = dielectricSum > 0 ? erWeightedSum / dielectricSum : DEFAULT_FR4_ER;
+    const zs = activeLayers.map((id) => layerZCenter.get(id)).filter((z) => z !== void 0);
+    if (zs.length < 2) {
+      const zStart = zs[0] ?? 0;
+      const approxSpan = totalThickness * 0.45;
+      const stub = Math.max(0, totalThickness - (zStart + approxSpan));
+      const barrelDelayPs2 = approxSpan * Math.sqrt(avgEr) / C0_MIL_PER_PS + 3.5;
+      const resonanceGhz = stub > 1 ? C0_MIL_PER_PS * 1e3 / (4 * stub * Math.sqrt(avgEr)) : 99.9;
+      return {
+        delayPs: Number(barrelDelayPs2.toFixed(2)),
+        stubLengthMil: Number(stub.toFixed(2)),
+        stubResonanceGhz: Number(Math.min(99.9, resonanceGhz).toFixed(2))
+      };
+    }
+    const minZ = Math.min(...zs);
+    const maxZ = Math.max(...zs);
+    const signalSpanMil = Math.max(1, maxZ - minZ);
+    const stubLengthMil = Math.max(minZ, Math.max(0, totalThickness - maxZ));
+    const barrelDelayPs = signalSpanMil * Math.sqrt(avgEr) / C0_MIL_PER_PS + 3;
+    const stubResonanceGhz = stubLengthMil > 2 ? C0_MIL_PER_PS * 1e3 / (4 * stubLengthMil * Math.sqrt(avgEr)) : 99.9;
+    return {
+      delayPs: Number(barrelDelayPs.toFixed(2)),
+      stubLengthMil: Number(stubLengthMil.toFixed(2)),
+      stubResonanceGhz: Number(Math.min(99.9, stubResonanceGhz).toFixed(2))
+    };
+  }
+  function buildLayerPhysicsModels(stackup, nominalWidthByLayer, observedCopperLayers) {
+    const sorted = [...stackup.layers].sort((a, b) => a.zIndex - b.zIndex);
+    const copperLayers = sorted.filter((l) => l.kind === "copper");
+    const models = /* @__PURE__ */ new Map();
+    const hasObservedInner = (observedCopperLayers ?? []).some((id) => id >= 15 && id <= 44);
+    const observedInnerCount = (observedCopperLayers ?? []).filter((id) => id >= 15 && id <= 44).length;
+    const dielectricLayers = sorted.filter((l) => l.kind === "dielectric");
+    const hasPlaceholderDielectric = copperLayers.length >= 4 && dielectricLayers.some((d) => d.thicknessMil > 0 && d.thicknessMil < 1.5);
+    if (copperLayers.length === 0 || copperLayers.length <= 2 && hasObservedInner || hasPlaceholderDielectric) {
+      const is6Layer = copperLayers.length >= 6 || observedInnerCount >= 3 || (observedCopperLayers ?? []).some((id) => id >= 17);
+      const wTop = nominalWidthByLayer?.get(1) ?? (is6Layer ? 8.5 : 7);
+      const wBot = nominalWidthByLayer?.get(2) ?? (is6Layer ? 8.5 : 7);
+      const fallback = is6Layer ? [
+        buildSingleModel(1, "TopLayer (JLC 6L-3313)", "microstrip", [15], 3.8, void 0, 1.378, 4.1, wTop),
+        buildSingleModel(15, "InnerLayer1_GND", "stripline", [1, 16], 3.8, 5.2, 0.689, 4.1, 5.5),
+        buildSingleModel(16, "InnerLayer2_SIG", "stripline", [15, 17], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(16) ?? 6),
+        buildSingleModel(17, "InnerLayer3_GND", "stripline", [16, 18], 4.5, 5.2, 0.689, 4.1, 5.5),
+        buildSingleModel(18, "InnerLayer4_PWR", "stripline", [17, 2], 5.2, 3.8, 0.689, 4.1, 5.5),
+        buildSingleModel(2, "BottomLayer (JLC 6L-3313)", "microstrip", [18], 3.8, void 0, 1.378, 4.1, wBot)
+      ] : [
+        buildSingleModel(1, "TopLayer (JLC 4L-7628)", "microstrip", [15], 4.5, void 0, 1.378, 4.2, wTop),
+        buildSingleModel(15, "InnerLayer1_GND", "stripline", [1, 16], 4.5, 47, 0.689, 4.2, 5.5),
+        buildSingleModel(16, "InnerLayer2_PWR", "stripline", [15, 2], 47, 4.5, 0.689, 4.2, 5.5),
+        buildSingleModel(2, "BottomLayer (JLC 4L-7628)", "microstrip", [16], 4.5, void 0, 1.378, 4.2, wBot)
+      ];
+      for (const m of fallback)
+        models.set(m.layerId, m);
+      return models;
+    }
+    const dielectricBetween = (idxA, idxB) => {
+      const lo = Math.min(idxA, idxB);
+      const hi = Math.max(idxA, idxB);
+      let h = 0;
+      let erSum = 0;
+      for (let i = lo + 1; i < hi; i++) {
+        const layer = sorted[i];
+        if (layer.kind === "dielectric") {
+          const thick = layer.thicknessMil > 0 ? layer.thicknessMil : DEFAULT_PREPREG_MIL;
+          const er = layer.permittivity > 1 ? layer.permittivity : DEFAULT_FR4_ER;
+          h += thick;
+          erSum += thick * er;
+        }
+      }
+      if (h <= 0) {
+        return { hMil: DEFAULT_PREPREG_MIL, er: DEFAULT_FR4_ER };
+      }
+      return { hMil: h, er: erSum / h };
+    };
+    const copperIndices = copperLayers.map((c) => sorted.indexOf(c));
+    for (let ci = 0; ci < copperLayers.length; ci++) {
+      const layer = copperLayers[ci];
+      const sIdx = copperIndices[ci];
+      const isOuter = ci === 0 || ci === copperLayers.length - 1;
+      const nominalWidth = nominalWidthByLayer?.get(layer.layerId) ?? (isOuter ? 6 : 5);
+      const copperThick = layer.thicknessMil > 0 ? layer.thicknessMil : isOuter ? DEFAULT_OUTER_COPPER_MIL : DEFAULT_INNER_COPPER_MIL;
+      if (isOuter) {
+        const refCi = ci === 0 ? Math.min(1, copperLayers.length - 1) : Math.max(0, ci - 1);
+        const refLayer = copperLayers[refCi];
+        const d = refCi !== ci ? dielectricBetween(sIdx, copperIndices[refCi]) : { hMil: DEFAULT_PREPREG_MIL, er: DEFAULT_FR4_ER };
+        models.set(layer.layerId, buildSingleModel(layer.layerId, layer.layerName, "microstrip", refCi !== ci ? [refLayer.layerId] : [], d.hMil, void 0, copperThick, d.er, nominalWidth));
+      } else {
+        const upperRef = copperLayers[ci - 1];
+        const lowerRef = copperLayers[ci + 1];
+        const dUp = dielectricBetween(copperIndices[ci - 1], sIdx);
+        const dLo = dielectricBetween(sIdx, copperIndices[ci + 1]);
+        const avgEr = (dUp.er * dUp.hMil + dLo.er * dLo.hMil) / Math.max(dUp.hMil + dLo.hMil, 1);
+        models.set(layer.layerId, buildSingleModel(layer.layerId, layer.layerName, "stripline", [upperRef.layerId, lowerRef.layerId], dLo.hMil, dUp.hMil, copperThick, avgEr, nominalWidth));
+      }
+    }
+    return models;
+  }
+  function buildSingleModel(layerId, layerName, structure, referenceLayerIds, h1Mil, h2Mil, copperThicknessMil, erBulk, nominalWidthMil) {
+    const res = structure === "microstrip" ? calcMicrostrip(nominalWidthMil, h1Mil, copperThicknessMil, erBulk) : calcStripline(nominalWidthMil, h1Mil, h2Mil ?? h1Mil, copperThicknessMil, erBulk);
+    return {
+      layerId,
+      layerName,
+      structure,
+      referenceLayerIds,
+      dielectricHeightMil: Number(h1Mil.toFixed(3)),
+      dielectricHeightUpperMil: h2Mil !== void 0 ? Number(h2Mil.toFixed(3)) : void 0,
+      copperThicknessMil: Number(copperThicknessMil.toFixed(3)),
+      erBulk: Number(erBulk.toFixed(3)),
+      erEffective: res.erEffective,
+      propagationDelayPsPerMil: res.delayPsPerMil,
+      velocityMilPerPs: Number((1 / res.delayPsPerMil).toFixed(4)),
+      nominalWidthMil: Number(nominalWidthMil.toFixed(2)),
+      nominalZ0Ohm: res.z0Ohm
+    };
+  }
+  function calcTraceImpedanceOnLayer(model, widthMil) {
+    if (model.structure === "microstrip") {
+      return calcMicrostrip(widthMil, model.dielectricHeightMil, model.copperThicknessMil, model.erBulk).z0Ohm;
+    }
+    return calcStripline(widthMil, model.dielectricHeightMil, model.dielectricHeightUpperMil ?? model.dielectricHeightMil, model.copperThicknessMil, model.erBulk).z0Ohm;
+  }
+  function calcSegmentDelayPs(model, lengthMil, widthMil) {
+    if (!model) {
+      return lengthMil * 0.165;
+    }
+    if (model.structure === "microstrip" && widthMil && Math.abs(widthMil - model.nominalWidthMil) > 0.5) {
+      const res = calcMicrostrip(widthMil, model.dielectricHeightMil, model.copperThicknessMil, model.erBulk);
+      return lengthMil * res.delayPsPerMil;
+    }
+    return lengthMil * model.propagationDelayPsPerMil;
+  }
+
+  // ../core/dist/topology/extractor.js
+  var SNAP_TOLERANCE_MIL = 2;
+  function classifyDdrNet(rawNet) {
+    const net = rawNet.trim();
+    const upper = net.toUpperCase();
+    if (!net || /^(GND|AGND|DGND|PGND|VSS|VDD|VDDQ|VTT|VPP|VCC|3V3|5V|1V2|1V35|1V5|1V8|2V5|NC|N\/C)$/i.test(upper) || /(^|_)(GND|VSS|VDD|VDDQ|VPP|VCC)(_|$)/i.test(upper)) {
+      return { net, groupKind: "OTHER", isDdr: false };
+    }
+    const hasExplicitDdrPrefix = /(^|_)(DDR[2345]?|LPDDR[345]?X?|DRAM\d*|MEM)(_|\b)/i.test(upper);
+    const stripped = upper.replace(/^(LPDDR[345]?X?|DDR[2345]?|DRAM\d*|MEM)[_-]?/i, "");
+    const parseDiffPolarity = (s) => {
+      if (/(?:_P|\+|_T|_DP)$/i.test(s)) {
+        return { polarity: "P", base: s.replace(/(?:_P|\+|_T|_DP)$/i, "") };
+      }
+      if (/(?:_N|-|#|\b_C|_DN|_B)$/i.test(s) || /_C$/i.test(s) || /#$/.test(s)) {
+        return { polarity: "N", base: s.replace(/(?:_N|-|#|_C|_DN|_B)$/i, "") };
+      }
+      return { base: s };
+    };
+    if (/^VREF(CA|DQ|\d*)?$/i.test(stripped) && hasExplicitDdrPrefix) {
+      return { net, groupKind: "VREF", isDdr: true };
+    }
+    const dqsMatch = stripped.match(/^(?:([LU])?DQS(\d*))(_?[PNTCB]|\+|-|#)?$/i);
+    if (dqsMatch) {
+      const lu = dqsMatch[1]?.toUpperCase();
+      const numStr = dqsMatch[2];
+      let lane = 0;
+      if (numStr && numStr.length > 0) {
+        lane = parseInt(numStr, 10);
+      } else if (lu === "U") {
+        lane = 1;
+      } else {
+        lane = 0;
+      }
+      const { polarity } = parseDiffPolarity(stripped);
+      const resolvedPol = polarity ?? "P";
+      return {
+        net,
+        groupKind: "DQS",
+        byteLane: lane,
+        diffPolarity: resolvedPol,
+        diffPairName: `DDR_DQS${lane}`,
+        isDdr: true
+      };
+    }
+    const clkMatch = stripped.match(/^(?:CLK|CK)(\d*)(_?[PNTCB]|\+|-|#)?$/i);
+    if (clkMatch && (hasExplicitDdrPrefix || /^CK\d*(_?[PNTC]|\+|-|#)$/i.test(stripped))) {
+      const idx = clkMatch[1] || "0";
+      const { polarity } = parseDiffPolarity(stripped);
+      const resolvedPol = polarity ?? "P";
+      return {
+        net,
+        groupKind: "CLK",
+        bitIndex: parseInt(idx, 10),
+        diffPolarity: resolvedPol,
+        diffPairName: `DDR_CLK${idx}`,
+        isDdr: true
+      };
+    }
+    const dqMatch = stripped.match(/^(?:DQ|DATA)(\d{1,2})$/i) || (hasExplicitDdrPrefix ? stripped.match(/^D(\d{1,2})$/i) : null);
+    if (dqMatch) {
+      const bit = parseInt(dqMatch[1], 10);
+      if (bit >= 0 && bit <= 71) {
+        return {
+          net,
+          groupKind: "DQ",
+          bitIndex: bit,
+          byteLane: Math.floor(bit / 8),
+          isDdr: true
+        };
+      }
+    }
+    const dmMatch = stripped.match(/^(?:([LU])?DM|DQM|DBI)(\d*)(?:_?[NB]|#)?$/i);
+    if (dmMatch && (hasExplicitDdrPrefix || /^(?:[LU]?DM|DQM|DBI)\d*/i.test(stripped))) {
+      const lu = dmMatch[1]?.toUpperCase();
+      const numStr = dmMatch[2];
+      const lane = numStr ? parseInt(numStr, 10) : lu === "U" ? 1 : 0;
+      return {
+        net,
+        groupKind: "DM",
+        byteLane: lane,
+        isDdr: true
+      };
+    }
+    const addrMatch = stripped.match(/^(?:A|ADDR|BA|BG)(\d{1,2})$/i);
+    if (addrMatch && (hasExplicitDdrPrefix || /^(?:BA|BG)\d$/i.test(stripped))) {
+      const bit = parseInt(addrMatch[1], 10);
+      return {
+        net,
+        groupKind: "ADDR",
+        bitIndex: bit,
+        isDdr: true
+      };
+    }
+    const cmdMatch = /^(RAS|CAS|WE|ACT|PAR|ALERT)(?:_?[NB]|#)?$/i.test(stripped);
+    if (cmdMatch && (hasExplicitDdrPrefix || /^(RAS|CAS|ACT)/i.test(stripped))) {
+      return { net, groupKind: "CMD", isDdr: true };
+    }
+    const ctrlMatch = /^(CS|CKE|ODT|RST|RESET)(\d*)(?:_?[NB]|#)?$/i.test(stripped);
+    if (ctrlMatch && (hasExplicitDdrPrefix || /^(CKE|ODT)/i.test(stripped))) {
+      return { net, groupKind: "CTRL", isDdr: true };
+    }
+    return { net, groupKind: "OTHER", isDdr: false };
+  }
+  function classifyAllDdrNets(snapshot) {
+    const netNames = /* @__PURE__ */ new Set();
+    for (const t of snapshot.tracks)
+      if (t.net)
+        netNames.add(t.net);
+    for (const p of snapshot.pads)
+      if (p.net)
+        netNames.add(p.net);
+    for (const v of snapshot.vias)
+      if (v.net)
+        netNames.add(v.net);
+    const map = /* @__PURE__ */ new Map();
+    for (const name of netNames) {
+      map.set(name, classifyDdrNet(name));
+    }
+    if (snapshot.existingDiffPairs) {
+      for (const dp of snapshot.existingDiffPairs) {
+        const pCls = map.get(dp.positiveNet);
+        const nCls = map.get(dp.negativeNet);
+        if (pCls && nCls) {
+          pCls.diffPolarity = "P";
+          pCls.diffPairName = pCls.diffPairName ?? dp.name;
+          pCls.diffPartnerNet = dp.negativeNet;
+          nCls.diffPolarity = "N";
+          nCls.diffPairName = nCls.diffPairName ?? dp.name;
+          nCls.diffPartnerNet = dp.positiveNet;
+        }
+      }
+    }
+    const byPair = /* @__PURE__ */ new Map();
+    for (const cls of map.values()) {
+      if (cls.isDdr && cls.diffPairName) {
+        const arr = byPair.get(cls.diffPairName) ?? [];
+        arr.push(cls);
+        byPair.set(cls.diffPairName, arr);
+      }
+    }
+    for (const members of byPair.values()) {
+      const pos = members.find((m) => m.diffPolarity === "P");
+      const neg = members.find((m) => m.diffPolarity === "N");
+      if (pos && neg) {
+        pos.diffPartnerNet = neg.net;
+        neg.diffPartnerNet = pos.net;
+      }
+    }
+    return map;
+  }
+  function classifyComponents(snapshot, netClasses) {
+    const roles = /* @__PURE__ */ new Map();
+    const compDdrNets = /* @__PURE__ */ new Map();
+    const compAllNets = /* @__PURE__ */ new Map();
+    for (const pad of snapshot.pads) {
+      const des = pad.componentDesignator;
+      if (!des)
+        continue;
+      if (!compAllNets.has(des))
+        compAllNets.set(des, /* @__PURE__ */ new Set());
+      if (pad.net)
+        compAllNets.get(des).add(pad.net);
+      const cls = netClasses.get(pad.net);
+      if (cls?.isDdr) {
+        if (!compDdrNets.has(des))
+          compDdrNets.set(des, /* @__PURE__ */ new Set());
+        compDdrNets.get(des).add(pad.net);
+      }
+    }
+    const icCandidates = [];
+    for (const comp of snapshot.components) {
+      if (comp.role) {
+        roles.set(comp.designator, comp.role);
+        continue;
+      }
+      const ddrSet = compDdrNets.get(comp.designator) ?? /* @__PURE__ */ new Set();
+      const allSet = compAllNets.get(comp.designator) ?? /* @__PURE__ */ new Set();
+      const upperDes = comp.designator.toUpperCase();
+      const upperName = `${comp.name} ${comp.footprint ?? ""}`.toUpperCase();
+      const isResistor = /^(R|RN|RP)\d+/i.test(upperDes) || /RES|ARRAY|VTT/i.test(upperName);
+      if (isResistor && ddrSet.size > 0) {
+        const touchesVtt = [...allSet].some((n) => /(VTT|0V75|0V6|VREF_TT|DDR_TT|TERM)/i.test(n));
+        if (touchesVtt || ddrSet.size >= 1) {
+          roles.set(comp.designator, "termination");
+          continue;
+        }
+      }
+      if (ddrSet.size >= 3 && !isResistor) {
+        const dqLanes = /* @__PURE__ */ new Set();
+        let hasAddr = false;
+        for (const n of ddrSet) {
+          const c = netClasses.get(n);
+          if (c?.byteLane !== void 0)
+            dqLanes.add(c.byteLane);
+          if (c?.groupKind === "ADDR" || c?.groupKind === "CMD" || c?.groupKind === "CLK")
+            hasAddr = true;
+        }
+        icCandidates.push({ comp, ddrCount: ddrSet.size, dqLanes, hasAddr });
+      } else {
+        roles.set(comp.designator, "other");
+      }
+    }
+    if (icCandidates.length > 0) {
+      let controllerPicked = [...roles.values()].includes("controller");
+      for (const cand of icCandidates) {
+        const text = `${cand.comp.name} ${cand.comp.designator} ${cand.comp.footprint ?? ""}`.toUpperCase();
+        if (/(DDR[2345]|MT41|MT40|K4B|K4A|H5TC|H5AN|NT5C|W63|IS43|DRAM|SDRAM)/i.test(text)) {
+          roles.set(cand.comp.designator, "dram");
+        } else if (!controllerPicked && /(SOC|MCU|CPU|FPGA|MPU|STM32|IMX|RK35|ZYNQ|AM6|T113|H616|ALLWINNER|CONTROLLER)/i.test(text)) {
+          roles.set(cand.comp.designator, "controller");
+          controllerPicked = true;
+        }
+      }
+      const unresolved = icCandidates.filter((c) => !roles.has(c.comp.designator));
+      unresolved.sort((a, b) => b.ddrCount - a.ddrCount || b.dqLanes.size - a.dqLanes.size);
+      for (const cand of unresolved) {
+        if (!controllerPicked) {
+          roles.set(cand.comp.designator, "controller");
+          controllerPicked = true;
+        } else {
+          roles.set(cand.comp.designator, "dram");
+        }
+      }
+    }
+    return roles;
+  }
+  function buildNetGraph(tracks, vias, pads, layerModels, viaDelayPsPerVia) {
+    const nodes = [];
+    const adj = [];
+    const getOrAddNode = (x, y, layer, pad, via) => {
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        const sameLayer = n.layer === layer || n.layer === 0 || layer === 0;
+        if (sameLayer && dist2D(n, { x, y }) <= SNAP_TOLERANCE_MIL) {
+          if (pad && !n.pad)
+            n.pad = pad;
+          if (via && !n.via)
+            n.via = via;
+          if (layer === 0)
+            n.layer = 0;
+          return i;
+        }
+      }
+      const id = nodes.length;
+      nodes.push({ id, x, y, layer, pad, via });
+      adj.push([]);
+      return id;
+    };
+    const layerPoints = /* @__PURE__ */ new Map();
+    const addLayerPt = (layer, pt) => {
+      const arr = layerPoints.get(layer) ?? [];
+      arr.push(pt);
+      layerPoints.set(layer, arr);
+    };
+    for (const pad of pads) {
+      const nodeLayer = pad.layer === 12 ? 0 : pad.layer;
+      getOrAddNode(pad.x, pad.y, nodeLayer, pad, void 0);
+      addLayerPt(pad.layer, { x: pad.x, y: pad.y });
+    }
+    for (const via of vias) {
+      getOrAddNode(via.x, via.y, 0, void 0, via);
+      addLayerPt(0, { x: via.x, y: via.y });
+    }
+    for (const tr of tracks) {
+      addLayerPt(tr.layer, tr.start);
+      addLayerPt(tr.layer, tr.end);
+    }
+    const addUndirectedEdge = (u, v, lengthMil, delayPs, layer, trackId, isVia) => {
+      if (u === v)
+        return;
+      adj[u].push({ to: v, lengthMil, delayPs, layer, trackId, isVia });
+      adj[v].push({ to: u, lengthMil, delayPs, layer, trackId, isVia });
+    };
+    for (const tr of tracks) {
+      const rawLen = tr.isArc && tr.arcLengthMil ? tr.arcLengthMil : dist2D(tr.start, tr.end);
+      if (rawLen < 1e-4)
+        continue;
+      const candidates = [
+        ...layerPoints.get(tr.layer) ?? [],
+        ...layerPoints.get(0) ?? [],
+        ...layerPoints.get(12) ?? []
+      ];
+      const splitTs = [0, 1];
+      if (!tr.isArc) {
+        for (const pt of candidates) {
+          const proj = pointToSegmentDistance(pt, tr.start, tr.end);
+          if (proj.distance <= SNAP_TOLERANCE_MIL && proj.t > 0.01 && proj.t < 0.99) {
+            splitTs.push(proj.t);
+          }
+        }
+      }
+      splitTs.sort((a, b) => a - b);
+      const uniqueTs = [];
+      for (const t of splitTs) {
+        if (uniqueTs.length === 0 || t - uniqueTs[uniqueTs.length - 1] > 5e-3) {
+          uniqueTs.push(t);
+        }
+      }
+      const model = layerModels.get(tr.layer);
+      for (let i = 0; i < uniqueTs.length - 1; i++) {
+        const t0 = uniqueTs[i];
+        const t1 = uniqueTs[i + 1];
+        const p0 = {
+          x: tr.start.x + (tr.end.x - tr.start.x) * t0,
+          y: tr.start.y + (tr.end.y - tr.start.y) * t0
+        };
+        const p1 = {
+          x: tr.start.x + (tr.end.x - tr.start.x) * t1,
+          y: tr.start.y + (tr.end.y - tr.start.y) * t1
+        };
+        const segLen = tr.isArc && tr.arcLengthMil ? tr.arcLengthMil * (t1 - t0) : dist2D(p0, p1);
+        const segDelay = calcSegmentDelayPs(model, segLen, tr.width);
+        const u = getOrAddNode(p0.x, p0.y, tr.layer);
+        const v = getOrAddNode(p1.x, p1.y, tr.layer);
+        addUndirectedEdge(u, v, segLen, segDelay, tr.layer, tr.id, false);
+      }
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        if ((nodes[i].layer === 0 || nodes[j].layer === 0) && dist2D(nodes[i], nodes[j]) <= SNAP_TOLERANCE_MIL) {
+          addUndirectedEdge(i, j, 0, viaDelayPsPerVia * 0.5, 0, void 0, true);
+        }
+      }
+    }
+    return { nodes, adj };
+  }
+  function shortestPath(graph, startIdx, endIdx, viaDelayPsPerVia) {
+    const n = graph.nodes.length;
+    const dist = new Float64Array(n).fill(Infinity);
+    const prevNode = new Int32Array(n).fill(-1);
+    const prevEdge = new Array(n).fill(null);
+    const visited = new Uint8Array(n);
+    dist[startIdx] = 0;
+    for (let iter = 0; iter < n; iter++) {
+      let u = -1;
+      let best = Infinity;
+      for (let i = 0; i < n; i++) {
+        if (!visited[i] && dist[i] < best) {
+          best = dist[i];
+          u = i;
+        }
+      }
+      if (u === -1 || u === endIdx)
+        break;
+      visited[u] = 1;
+      for (const edge of graph.adj[u]) {
+        const viaPenalty = graph.nodes[edge.to].via ? viaDelayPsPerVia : 0;
+        const cand = dist[u] + edge.delayPs + viaPenalty;
+        if (cand < dist[edge.to]) {
+          dist[edge.to] = cand;
+          prevNode[edge.to] = u;
+          prevEdge[edge.to] = edge;
+        }
+      }
+    }
+    if (!Number.isFinite(dist[endIdx])) {
+      return {
+        reachable: false,
+        lengthMil: 0,
+        delayPs: 0,
+        viaCount: 0,
+        viaDelayPs: 0,
+        nodePath: [],
+        trackIds: [],
+        layerBreakdownMil: {}
+      };
+    }
+    const nodePath = [];
+    const trackIds = /* @__PURE__ */ new Set();
+    const layerBreakdownMil = {};
+    let lengthMil = 0;
+    let traceDelayPs = 0;
+    let viaCount = 0;
+    let cur = endIdx;
+    while (cur !== -1) {
+      nodePath.push(cur);
+      if (graph.nodes[cur].via && cur !== startIdx && cur !== endIdx) {
+        viaCount++;
+      }
+      const edge = prevEdge[cur];
+      if (edge) {
+        lengthMil += edge.lengthMil;
+        traceDelayPs += edge.delayPs;
+        if (edge.trackId)
+          trackIds.add(edge.trackId);
+        if (edge.layer > 0) {
+          layerBreakdownMil[edge.layer] = (layerBreakdownMil[edge.layer] ?? 0) + edge.lengthMil;
+        }
+      }
+      cur = prevNode[cur];
+    }
+    nodePath.reverse();
+    let layerTransitions = 0;
+    let lastLayer = -1;
+    for (let i = 0; i < nodePath.length - 1; i++) {
+      const e = graph.adj[nodePath[i]].find((ed) => ed.to === nodePath[i + 1]);
+      if (e && e.layer > 0) {
+        if (lastLayer > 0 && e.layer !== lastLayer)
+          layerTransitions++;
+        lastLayer = e.layer;
+      }
+    }
+    const effectiveViaCount = Math.max(viaCount, layerTransitions);
+    const viaDelayPs = effectiveViaCount * viaDelayPsPerVia;
+    return {
+      reachable: true,
+      lengthMil: Number(lengthMil.toFixed(2)),
+      delayPs: Number(traceDelayPs.toFixed(2)),
+      viaCount: effectiveViaCount,
+      viaDelayPs: Number(viaDelayPs.toFixed(2)),
+      nodePath,
+      trackIds: [...trackIds],
+      layerBreakdownMil
+    };
+  }
+  function extractDdrTopologies(snapshot) {
+    const netClasses = classifyAllDdrNets(snapshot);
+    const componentRoles = classifyComponents(snapshot, netClasses);
+    const widthsByLayer = /* @__PURE__ */ new Map();
+    for (const t of snapshot.tracks) {
+      if (netClasses.get(t.net)?.isDdr) {
+        const arr = widthsByLayer.get(t.layer) ?? [];
+        arr.push(t.width);
+        widthsByLayer.set(t.layer, arr);
+      }
+    }
+    const nominalWidthByLayer = /* @__PURE__ */ new Map();
+    for (const [layer, ws] of widthsByLayer) {
+      ws.sort((a, b) => a - b);
+      nominalWidthByLayer.set(layer, ws[Math.floor(ws.length / 2)]);
+    }
+    const observedCopperLayers = [
+      .../* @__PURE__ */ new Set([
+        ...snapshot.tracks.map((t) => t.layer),
+        ...snapshot.pours.map((p) => p.layer)
+      ])
+    ];
+    const layerPhysics = buildLayerPhysicsModels(snapshot.stackup, nominalWidthByLayer, observedCopperLayers);
+    const tracksByNet = /* @__PURE__ */ new Map();
+    const viasByNet = /* @__PURE__ */ new Map();
+    const padsByNet = /* @__PURE__ */ new Map();
+    for (const t of snapshot.tracks) {
+      if (!netClasses.get(t.net)?.isDdr)
+        continue;
+      const arr = tracksByNet.get(t.net) ?? [];
+      arr.push(t);
+      tracksByNet.set(t.net, arr);
+    }
+    for (const v of snapshot.vias) {
+      if (!netClasses.get(v.net)?.isDdr)
+        continue;
+      const arr = viasByNet.get(v.net) ?? [];
+      arr.push(v);
+      viasByNet.set(v.net, arr);
+    }
+    for (const p of snapshot.pads) {
+      if (!netClasses.get(p.net)?.isDdr)
+        continue;
+      const arr = padsByNet.get(p.net) ?? [];
+      arr.push(p);
+      padsByNet.set(p.net, arr);
+    }
+    const netAnalyses = [];
+    let flyByVotes = 0;
+    let tBranchVotes = 0;
+    let p2pVotes = 0;
+    for (const cls of netClasses.values()) {
+      if (!cls.isDdr)
+        continue;
+      const tracks = tracksByNet.get(cls.net) ?? [];
+      const vias = viasByNet.get(cls.net) ?? [];
+      const pads = padsByNet.get(cls.net) ?? [];
+      const activeLayers = [...new Set(tracks.map((t) => t.layer))];
+      const viaPhysics = calcViaDelayAndStub(snapshot.stackup, activeLayers);
+      let totalLengthMil = 0;
+      let totalTraceDelayPs = 0;
+      const lenByLayer = /* @__PURE__ */ new Map();
+      let weightedWidthSum = 0;
+      for (const tr of tracks) {
+        const len = tr.isArc && tr.arcLengthMil ? tr.arcLengthMil : dist2D(tr.start, tr.end);
+        totalLengthMil += len;
+        weightedWidthSum += tr.width * len;
+        totalTraceDelayPs += calcSegmentDelayPs(layerPhysics.get(tr.layer), len, tr.width);
+        lenByLayer.set(tr.layer, (lenByLayer.get(tr.layer) ?? 0) + len);
+      }
+      const dominantWidthMil = totalLengthMil > 0 ? weightedWidthSum / totalLengthMil : 5;
+      let dominantLayer = activeLayers[0] ?? 1;
+      let maxLayerLen = -1;
+      for (const [l, len] of lenByLayer) {
+        if (len > maxLayerLen) {
+          maxLayerLen = len;
+          dominantLayer = l;
+        }
+      }
+      const domModel = layerPhysics.get(dominantLayer);
+      const estimatedZ0Ohm = domModel ? calcTraceImpedanceOnLayer(domModel, dominantWidthMil) : 50;
+      const ctrlPads = [];
+      const dramPads = [];
+      const termPads = [];
+      for (const pad of pads) {
+        const role = pad.componentDesignator ? componentRoles.get(pad.componentDesignator) : void 0;
+        if (role === "controller")
+          ctrlPads.push(pad);
+        else if (role === "dram")
+          dramPads.push(pad);
+        else if (role === "termination")
+          termPads.push(pad);
+      }
+      const graph = buildNetGraph(tracks, vias, pads, layerPhysics, viaPhysics.delayPs);
+      const findNodeForPad = (pad) => graph.nodes.findIndex((n) => n.pad?.id === pad.id || dist2D(n, pad) <= SNAP_TOLERANCE_MIL);
+      const pinPairRoutes = [];
+      const dramPaths = [];
+      let disconnectedPads = 0;
+      const getPkgDelay = (pad) => {
+        if (pad.packageDelayPs !== void 0)
+          return pad.packageDelayPs;
+        const key = pad.componentDesignator ? `${pad.componentDesignator}.${pad.padNumber}` : "";
+        return snapshot.packageDelaysPs?.[key] ?? snapshot.packageDelaysPs?.[cls.net] ?? 0;
+      };
+      const srcPad = ctrlPads[0];
+      if (srcPad && dramPads.length > 0) {
+        const srcIdx = findNodeForPad(srcPad);
+        for (const dstPad of dramPads) {
+          const dstIdx = findNodeForPad(dstPad);
+          if (srcIdx === -1 || dstIdx === -1) {
+            disconnectedPads++;
+            continue;
+          }
+          const sp = shortestPath(graph, srcIdx, dstIdx, viaPhysics.delayPs);
+          if (!sp.reachable) {
+            disconnectedPads++;
+            continue;
+          }
+          dramPaths.push(sp);
+          const pkgPs = getPkgDelay(srcPad) + getPkgDelay(dstPad);
+          pinPairRoutes.push({
+            fromDesignator: srcPad.componentDesignator ?? "CTRL",
+            fromPad: srcPad.padNumber,
+            toDesignator: dstPad.componentDesignator ?? "DRAM",
+            toPad: dstPad.padNumber,
+            lengthMil: sp.lengthMil,
+            delayPs: sp.delayPs,
+            viaCount: sp.viaCount,
+            viaDelayPs: sp.viaDelayPs,
+            packageDelayPs: Number(pkgPs.toFixed(2)),
+            totalDelayPs: Number((sp.delayPs + sp.viaDelayPs + pkgPs).toFixed(2)),
+            trackIds: sp.trackIds,
+            layerBreakdownMil: sp.layerBreakdownMil
+          });
+        }
+      }
+      pinPairRoutes.sort((a, b) => a.totalDelayPs - b.totalDelayPs);
+      let topology = "unknown";
+      let maxTapStubMil = 0;
+      let tBranchArmSkewPs = 0;
+      if (dramPads.length <= 1) {
+        topology = "point-to-point";
+        if (cls.groupKind === "DQ" || cls.groupKind === "DQS" || cls.groupKind === "DM") {
+          p2pVotes++;
+        }
+      } else if (dramPaths.length >= 2) {
+        const pA = dramPaths[0].nodePath;
+        const pB = dramPaths[1].nodePath;
+        let sharedCount = 0;
+        while (sharedCount < pA.length && sharedCount < pB.length && pA[sharedCount] === pB[sharedCount]) {
+          sharedCount++;
+        }
+        const splitNodeIdx = Math.max(0, sharedCount - 1);
+        const branchStats = dramPaths.map((dp) => {
+          let len = 0;
+          let dly = 0;
+          const splitPos = dp.nodePath.indexOf(pA[splitNodeIdx]);
+          const startPos = splitPos >= 0 ? splitPos : 0;
+          for (let i = startPos; i < dp.nodePath.length - 1; i++) {
+            const e = graph.adj[dp.nodePath[i]].find((ed) => ed.to === dp.nodePath[i + 1]);
+            if (e) {
+              len += e.lengthMil;
+              dly += e.delayPs;
+            }
+          }
+          return { len, dly };
+        });
+        const minBranchLen = Math.min(...branchStats.map((b) => b.len));
+        const maxBranchLen = Math.max(...branchStats.map((b) => b.len));
+        const minBranchDly = Math.min(...branchStats.map((b) => b.dly));
+        const maxBranchDly = Math.max(...branchStats.map((b) => b.dly));
+        const branchRatio = maxBranchLen > 1 ? minBranchLen / maxBranchLen : 1;
+        const hasVtt = termPads.length > 0;
+        if (hasVtt || minBranchLen <= 260 || branchRatio < 0.45) {
+          topology = "fly-by";
+          maxTapStubMil = Number(minBranchLen.toFixed(2));
+          if (cls.groupKind === "ADDR" || cls.groupKind === "CMD" || cls.groupKind === "CLK") {
+            flyByVotes++;
+          }
+        } else {
+          topology = "t-branch";
+          tBranchArmSkewPs = Number((maxBranchDly - minBranchDly).toFixed(2));
+          if (cls.groupKind === "ADDR" || cls.groupKind === "CMD" || cls.groupKind === "CLK") {
+            tBranchVotes++;
+          }
+        }
+      }
+      const netPkgDelay = pinPairRoutes.length > 0 ? pinPairRoutes[pinPairRoutes.length - 1].packageDelayPs : snapshot.packageDelaysPs?.[cls.net] ?? 0;
+      let flightTimePs;
+      if (pinPairRoutes.length > 0) {
+        flightTimePs = topology === "t-branch" ? pinPairRoutes.reduce((s, r) => s + r.totalDelayPs, 0) / pinPairRoutes.length : pinPairRoutes[pinPairRoutes.length - 1].totalDelayPs;
+      } else {
+        flightTimePs = totalTraceDelayPs + vias.length * viaPhysics.delayPs + netPkgDelay;
+      }
+      netAnalyses.push({
+        classification: cls,
+        topology,
+        controllerDesignator: srcPad?.componentDesignator,
+        dramDesignators: [...new Set(dramPads.map((p) => p.componentDesignator).filter((x) => Boolean(x)))],
+        terminationDesignators: [...new Set(termPads.map((p) => p.componentDesignator).filter((x) => Boolean(x)))],
+        totalRoutedLengthMil: Number(totalLengthMil.toFixed(2)),
+        totalTraceDelayPs: Number(totalTraceDelayPs.toFixed(2)),
+        viaCount: vias.length,
+        viaDelayPs: Number((vias.length * viaPhysics.delayPs).toFixed(2)),
+        maxViaStubMil: vias.length > 0 ? viaPhysics.stubLengthMil : 0,
+        minViaStubResonanceGhz: vias.length > 0 ? viaPhysics.stubResonanceGhz : 99.9,
+        packageDelayPs: Number(netPkgDelay.toFixed(2)),
+        flightTimePs: Number(flightTimePs.toFixed(2)),
+        pinPairRoutes,
+        maxTapStubMil,
+        tBranchArmSkewPs,
+        dominantWidthMil: Number(dominantWidthMil.toFixed(2)),
+        dominantLayer,
+        estimatedZ0Ohm,
+        trackIds: tracks.map((t) => t.id),
+        disconnectedPads
+      });
+    }
+    let detectedTopology = "unknown";
+    if (flyByVotes > 0 && flyByVotes >= tBranchVotes)
+      detectedTopology = "fly-by";
+    else if (tBranchVotes > 0)
+      detectedTopology = "t-branch";
+    else if (p2pVotes > 0)
+      detectedTopology = "point-to-point";
+    netAnalyses.sort((a, b) => a.classification.net.localeCompare(b.classification.net));
+    return {
+      layerPhysics,
+      netClasses,
+      componentRoles,
+      netAnalyses,
+      detectedTopology
+    };
+  }
+
+  // ../core/dist/audit/timing.js
+  function statusFromMargin(marginPs, limitPs) {
+    if (marginPs < 0)
+      return "fail";
+    if (marginPs < limitPs * 0.2)
+      return "warn";
+    return "pass";
+  }
+  function estimatePairSpacingMil(posTracks, negTracks) {
+    let weightedSpacing = 0;
+    let totalOverlap = 0;
+    for (const a of posTracks) {
+      for (const b of negTracks) {
+        if (a.layer !== b.layer)
+          continue;
+        const m = parallelOverlapMetrics(a.start, a.end, b.start, b.end, 15);
+        if (m.isParallel && m.parallelLengthMil > 10 && m.centerSpacingMil < 120) {
+          const edgeSpace = Math.max(1, m.centerSpacingMil - (a.width + b.width) / 2);
+          weightedSpacing += edgeSpace * m.parallelLengthMil;
+          totalOverlap += m.parallelLengthMil;
+        }
+      }
+    }
+    return totalOverlap > 0 ? weightedSpacing / totalOverlap : void 0;
+  }
+  function auditDdrTiming(snapshot, netAnalyses, layerPhysics, profile) {
+    const analysisByNet = /* @__PURE__ */ new Map();
+    for (const na of netAnalyses)
+      analysisByNet.set(na.classification.net, na);
+    const tracksByNet = /* @__PURE__ */ new Map();
+    for (const t of snapshot.tracks) {
+      if (!analysisByNet.has(t.net))
+        continue;
+      const arr = tracksByNet.get(t.net) ?? [];
+      arr.push(t);
+      tracksByNet.set(t.net, arr);
+    }
+    const diffPairAudits = [];
+    const visitedPairs = /* @__PURE__ */ new Set();
+    for (const na of netAnalyses) {
+      const cls = na.classification;
+      if (cls.groupKind !== "CLK" && cls.groupKind !== "DQS" || !cls.diffPairName)
+        continue;
+      if (visitedPairs.has(cls.diffPairName))
+        continue;
+      const partner = cls.diffPartnerNet ? analysisByNet.get(cls.diffPartnerNet) : void 0;
+      if (!partner)
+        continue;
+      visitedPairs.add(cls.diffPairName);
+      const pos = cls.diffPolarity === "P" ? na : partner;
+      const neg = cls.diffPolarity === "P" ? partner : na;
+      const skewPs = Number(Math.abs(pos.flightTimePs - neg.flightTimePs).toFixed(2));
+      const marginPs = Number((profile.maxDiffIntraPairSkewPs - skewPs).toFixed(2));
+      const spacingMil = estimatePairSpacingMil(tracksByNet.get(pos.classification.net) ?? [], tracksByNet.get(neg.classification.net) ?? []);
+      let estimatedZdiffOhm;
+      const model = layerPhysics.get(pos.dominantLayer);
+      if (spacingMil !== void 0 && model) {
+        const totalPlaneSpacing = model.structure === "stripline" ? model.dielectricHeightMil + (model.dielectricHeightUpperMil ?? model.dielectricHeightMil) + model.copperThicknessMil : void 0;
+        estimatedZdiffOhm = calcDifferentialImpedance(pos.estimatedZ0Ohm, spacingMil, model.structure, model.dielectricHeightMil, totalPlaneSpacing);
+      }
+      diffPairAudits.push({
+        pairName: cls.diffPairName,
+        kind: cls.groupKind,
+        byteLane: cls.byteLane,
+        positiveNet: pos.classification.net,
+        negativeNet: neg.classification.net,
+        positiveDelayPs: pos.flightTimePs,
+        negativeDelayPs: neg.flightTimePs,
+        intraPairSkewPs: skewPs,
+        maxAllowedSkewPs: profile.maxDiffIntraPairSkewPs,
+        marginPs,
+        estimatedZdiffOhm,
+        status: statusFromMargin(marginPs, profile.maxDiffIntraPairSkewPs)
+      });
+    }
+    diffPairAudits.sort((a, b) => a.pairName.localeCompare(b.pairName));
+    const lanes = /* @__PURE__ */ new Map();
+    for (const na of netAnalyses) {
+      const lane = na.classification.byteLane;
+      if (lane === void 0)
+        continue;
+      const arr = lanes.get(lane) ?? [];
+      arr.push(na);
+      lanes.set(lane, arr);
+    }
+    const byteLaneAudits = [];
+    for (const [lane, members] of [...lanes.entries()].sort((a, b) => a[0] - b[0])) {
+      const dqsP = members.find((m) => m.classification.groupKind === "DQS" && m.classification.diffPolarity === "P");
+      const dqsN = members.find((m) => m.classification.groupKind === "DQS" && m.classification.diffPolarity === "N");
+      const dqsAny = dqsP ?? dqsN;
+      let dqsRefDelayPs = 0;
+      if (dqsP && dqsN) {
+        dqsRefDelayPs = Number(((dqsP.flightTimePs + dqsN.flightTimePs) / 2).toFixed(2));
+      } else if (dqsAny) {
+        dqsRefDelayPs = dqsAny.flightTimePs;
+      } else {
+        const delays = members.map((m) => m.flightTimePs).sort((a, b) => a - b);
+        dqsRefDelayPs = delays[Math.floor(delays.length / 2)] ?? 0;
+      }
+      const dataMembers = members.filter((m) => m.classification.groupKind === "DQ" || m.classification.groupKind === "DM").sort((a, b) => (a.classification.bitIndex ?? 99) - (b.classification.bitIndex ?? 99));
+      const auditedMembers = dataMembers.map((m) => {
+        const delta = Number((m.flightTimePs - dqsRefDelayPs).toFixed(2));
+        const margin = Number((profile.maxIntraByteSkewPs - Math.abs(delta)).toFixed(2));
+        return {
+          net: m.classification.net,
+          kind: m.classification.groupKind,
+          flightTimePs: m.flightTimePs,
+          deltaToDqsPs: delta,
+          lengthMil: m.totalRoutedLengthMil,
+          marginPs: margin,
+          status: statusFromMargin(margin, profile.maxIntraByteSkewPs)
+        };
+      });
+      const maxAbsSkewPs = auditedMembers.length > 0 ? Number(Math.max(...auditedMembers.map((m) => Math.abs(m.deltaToDqsPs))).toFixed(2)) : 0;
+      const worstMarginPs = auditedMembers.length > 0 ? Number(Math.min(...auditedMembers.map((m) => m.marginPs)).toFixed(2)) : profile.maxIntraByteSkewPs;
+      byteLaneAudits.push({
+        byteLane: lane,
+        dqsPositiveNet: dqsP?.classification.net,
+        dqsNegativeNet: dqsN?.classification.net,
+        dqsRefDelayPs,
+        memberNets: auditedMembers,
+        maxAbsSkewPs,
+        maxAllowedSkewPs: profile.maxIntraByteSkewPs,
+        worstMarginPs,
+        status: statusFromMargin(worstMarginPs, profile.maxIntraByteSkewPs)
+      });
+    }
+    const clkPairs = diffPairAudits.filter((d) => d.kind === "CLK");
+    const clkNets = netAnalyses.filter((n) => n.classification.groupKind === "CLK");
+    const addrCmdMembers = netAnalyses.filter((n) => n.classification.groupKind === "ADDR" || n.classification.groupKind === "CMD" || n.classification.groupKind === "CTRL");
+    let addrCmdAudit;
+    if (addrCmdMembers.length > 0 && clkNets.length > 0) {
+      const clkRefDelayPs = clkPairs.length > 0 ? Number(((clkPairs[0].positiveDelayPs + clkPairs[0].negativeDelayPs) / 2).toFixed(2)) : clkNets[0].flightTimePs;
+      const clkRefNet = clkPairs.length > 0 ? clkPairs[0].pairName : clkNets[0].classification.net;
+      const members = addrCmdMembers.map((m) => {
+        const delta = Number((m.flightTimePs - clkRefDelayPs).toFixed(2));
+        const margin = Number((profile.maxAddrCmdToClkSkewPs - Math.abs(delta)).toFixed(2));
+        return {
+          net: m.classification.net,
+          kind: m.classification.groupKind,
+          flightTimePs: m.flightTimePs,
+          deltaToClkPs: delta,
+          lengthMil: m.totalRoutedLengthMil,
+          marginPs: margin,
+          status: statusFromMargin(margin, profile.maxAddrCmdToClkSkewPs)
+        };
+      });
+      const maxAbsSkewPs = Number(Math.max(...members.map((m) => Math.abs(m.deltaToClkPs))).toFixed(2));
+      const worstMarginPs = Number(Math.min(...members.map((m) => m.marginPs)).toFixed(2));
+      addrCmdAudit = {
+        clkRefNet,
+        clkFlightTimePs: clkRefDelayPs,
+        members,
+        maxAbsSkewPs,
+        maxAllowedSkewPs: profile.maxAddrCmdToClkSkewPs,
+        worstMarginPs,
+        status: statusFromMargin(worstMarginPs, profile.maxAddrCmdToClkSkewPs)
+      };
+    }
+    const flyByAudits = [];
+    const primaryClk = clkNets.find((n) => n.classification.diffPolarity === "P") ?? clkNets[0];
+    if (primaryClk && primaryClk.pinPairRoutes.length > 0) {
+      const clkByDram = /* @__PURE__ */ new Map();
+      for (const r of primaryClk.pinPairRoutes) {
+        clkByDram.set(r.toDesignator, r.totalDelayPs);
+      }
+      for (const laneAudit of byteLaneAudits) {
+        const dqsNet = laneAudit.dqsPositiveNet ?? laneAudit.dqsNegativeNet;
+        if (!dqsNet)
+          continue;
+        const dqsAnalysis = analysisByNet.get(dqsNet);
+        if (!dqsAnalysis || dqsAnalysis.dramDesignators.length === 0)
+          continue;
+        for (const dram of dqsAnalysis.dramDesignators) {
+          const clkDelay = clkByDram.get(dram);
+          if (clkDelay === void 0)
+            continue;
+          const dqsDelay = laneAudit.dqsRefDelayPs;
+          const diff = Number((clkDelay - dqsDelay).toFixed(2));
+          const [minW, maxW] = profile.flyByClkMinusDqsWindowPs;
+          const margin = Number(Math.min(diff - minW, maxW - diff).toFixed(2));
+          const span = maxW - minW;
+          flyByAudits.push({
+            dramDesignator: dram,
+            byteLane: laneAudit.byteLane,
+            clkDelayPs: clkDelay,
+            dqsDelayPs: dqsDelay,
+            clkMinusDqsPs: diff,
+            allowedWindowPs: [minW, maxW],
+            marginPs: margin,
+            status: statusFromMargin(margin, span * 0.25)
+          });
+        }
+      }
+    }
+    return {
+      diffPairAudits,
+      byteLaneAudits,
+      addrCmdAudit,
+      flyByAudits
+    };
+  }
+
+  // ../core/dist/audit/crosstalk.js
+  function auditDdrCrosstalk(snapshot, netClasses, layerPhysics, profile) {
+    const byLayer = /* @__PURE__ */ new Map();
+    for (const t of snapshot.tracks) {
+      if (!t.net)
+        continue;
+      const arr = byLayer.get(t.layer) ?? [];
+      arr.push(t);
+      byLayer.set(t.layer, arr);
+    }
+    const pairMap = /* @__PURE__ */ new Map();
+    for (const [layer, tracks] of byLayer) {
+      const ddrTracks = tracks.filter((t) => netClasses.get(t.net)?.isDdr);
+      if (ddrTracks.length === 0)
+        continue;
+      const searchPad = 80;
+      const bboxes = tracks.map((t) => segmentBBox(t.start, t.end, searchPad));
+      for (let i = 0; i < tracks.length; i++) {
+        const a = tracks[i];
+        const clsA = netClasses.get(a.net);
+        for (let j = i + 1; j < tracks.length; j++) {
+          const b = tracks[j];
+          if (a.net === b.net)
+            continue;
+          const clsB = netClasses.get(b.net);
+          if (!clsA?.isDdr && !clsB?.isDdr)
+            continue;
+          if (/^(GND|VSS|VDD|VDDQ|VTT|VCC|3V3|5V)/i.test(a.net) || /^(GND|VSS|VDD|VDDQ|VTT|VCC|3V3|5V)/i.test(b.net)) {
+            continue;
+          }
+          if (clsA?.diffPartnerNet === b.net || clsB?.diffPartnerNet === a.net) {
+            continue;
+          }
+          if (!bboxOverlaps(bboxes[i], bboxes[j], 0))
+            continue;
+          const m = parallelOverlapMetrics(a.start, a.end, b.start, b.end, 10);
+          if (!m.isParallel || m.parallelLengthMil < 20)
+            continue;
+          const avgW = (a.width + b.width) / 2;
+          const edgeSpacing = Math.max(0.1, m.centerSpacingMil - (a.width + b.width) / 2);
+          const isClockOrStrobe = clsA?.groupKind === "CLK" || clsB?.groupKind === "CLK" || clsA?.groupKind === "DQS" || clsB?.groupKind === "DQS";
+          const isDifferentByteLane = clsA?.byteLane !== void 0 && clsB?.byteLane !== void 0 && clsA.byteLane !== clsB.byteLane;
+          const requiredRatio = isClockOrStrobe || isDifferentByteLane ? Math.max(profile.crosstalkMinSpacingRatio, 4) : profile.crosstalkMinSpacingRatio;
+          const requiredEdgeSpacing = Math.max(avgW * (requiredRatio - 1), profile.tuning.minClearanceMil * 1.5);
+          if (edgeSpacing < requiredEdgeSpacing) {
+            const [n1, n2] = a.net < b.net ? [a.net, b.net] : [b.net, a.net];
+            const key = `${layer}:${n1}::${n2}`;
+            const prev = pairMap.get(key);
+            if (!prev) {
+              pairMap.set(key, {
+                netA: n1,
+                netB: n2,
+                layer,
+                minEdgeSpacingMil: edgeSpacing,
+                requiredSpacingMil: requiredEdgeSpacing,
+                avgWidthMil: avgW,
+                totalParallelMil: m.parallelLengthMil,
+                worstLocation: m.overlapMidpoint
+              });
+            } else {
+              prev.totalParallelMil += m.parallelLengthMil;
+              if (edgeSpacing < prev.minEdgeSpacingMil) {
+                prev.minEdgeSpacingMil = edgeSpacing;
+                prev.worstLocation = m.overlapMidpoint;
+              }
+            }
+          }
+        }
+      }
+    }
+    const violations = [];
+    let idx = 1;
+    for (const acc of pairMap.values()) {
+      const spacingRatioW = Number(((acc.minEdgeSpacingMil + acc.avgWidthMil) / acc.avgWidthMil).toFixed(2));
+      if (acc.totalParallelMil < 80 && spacingRatioW >= 2.2)
+        continue;
+      const model = layerPhysics.get(acc.layer);
+      const h = model?.dielectricHeightMil ?? 5;
+      const centerSpacing = acc.minEdgeSpacingMil + acc.avgWidthMil;
+      const saturationLength = 350;
+      const satFactor = Math.min(1, acc.totalParallelMil / saturationLength);
+      const rawCouplingPct = 1 / (1 + (centerSpacing / h) ** 2) * 100 * satFactor * 0.45;
+      const estimatedCouplingPct = Number(Math.min(45, Math.max(0.5, rawCouplingPct)).toFixed(1));
+      const isFail = acc.totalParallelMil >= profile.crosstalkMaxParallelRunMil || acc.minEdgeSpacingMil < acc.requiredSpacingMil * 0.65 || estimatedCouplingPct >= 5;
+      violations.push({
+        id: `XTALK-${idx++}`,
+        netA: acc.netA,
+        netB: acc.netB,
+        layer: acc.layer,
+        edgeToEdgeSpacingMil: Number(acc.minEdgeSpacingMil.toFixed(2)),
+        requiredSpacingMil: Number(acc.requiredSpacingMil.toFixed(2)),
+        spacingRatioW,
+        parallelLengthMil: Number(acc.totalParallelMil.toFixed(1)),
+        estimatedCouplingPct,
+        location: {
+          x: Number(acc.worstLocation.x.toFixed(1)),
+          y: Number(acc.worstLocation.y.toFixed(1))
+        },
+        severity: isFail ? "fail" : "warn",
+        recommendation: `\u589E\u5927 ${acc.netA} \u4E0E ${acc.netB} \u5728\u5C42 ${acc.layer} \u7684\u8FB9\u6CBF\u95F4\u8DDD\u81F3 \u2265 ${acc.requiredSpacingMil.toFixed(1)} mil\uFF08\u5F53\u524D ${acc.minEdgeSpacingMil.toFixed(1)} mil\uFF0C\u5E73\u884C\u8026\u5408 ${acc.totalParallelMil.toFixed(0)} mil\uFF09\uFF0C\u6216\u7F29\u77ED\u5E73\u884C\u6BB5/\u9519\u5C42\u5E03\u7EBF\u3002`
+      });
+    }
+    violations.sort((a, b) => {
+      if (a.severity !== b.severity)
+        return a.severity === "fail" ? -1 : 1;
+      return b.estimatedCouplingPct - a.estimatedCouplingPct;
+    });
+    return violations;
+  }
+
+  // ../core/dist/audit/referencePlane.js
+  function isGndNet(net) {
+    return /^(GND|AGND|DGND|PGND|VSS)/i.test(net.trim());
+  }
+  function auditReferencePlanes(snapshot, netClasses, layerPhysics) {
+    const poursByLayer = /* @__PURE__ */ new Map();
+    for (const p of snapshot.pours) {
+      const arr = poursByLayer.get(p.layer) ?? [];
+      arr.push(p);
+      poursByLayer.set(p.layer, arr);
+    }
+    const keepoutsByLayer = /* @__PURE__ */ new Map();
+    for (const k of snapshot.keepouts) {
+      const arr = keepoutsByLayer.get(k.layer) ?? [];
+      arr.push(k);
+      keepoutsByLayer.set(k.layer, arr);
+    }
+    const rawViolations = [];
+    let idx = 1;
+    for (const tr of snapshot.tracks) {
+      const cls = netClasses.get(tr.net);
+      if (!cls?.isDdr || cls.groupKind === "VREF")
+        continue;
+      const len = tr.isArc && tr.arcLengthMil ? tr.arcLengthMil : dist2D(tr.start, tr.end);
+      if (len < 10)
+        continue;
+      const model = layerPhysics.get(tr.layer);
+      if (!model || model.referenceLayerIds.length === 0)
+        continue;
+      let refLayer = model.referenceLayerIds[0];
+      for (const cand of model.referenceLayerIds) {
+        const pours = poursByLayer.get(cand) ?? [];
+        if (pours.some((p) => isGndNet(p.net))) {
+          refLayer = cand;
+          break;
+        }
+      }
+      const refPours = poursByLayer.get(refLayer) ?? [];
+      const refKeepouts = [
+        ...keepoutsByLayer.get(refLayer) ?? [],
+        ...keepoutsByLayer.get(12) ?? []
+      ];
+      if (refPours.length === 0 && snapshot.pours.length === 0) {
+        continue;
+      }
+      const stepMil = 12;
+      const samples = Math.max(8, Math.min(80, Math.ceil(len / stepMil)));
+      let uncoveredSamples = 0;
+      let keepoutSamples = 0;
+      const uncoveredPoints = [];
+      const seenPourIds = /* @__PURE__ */ new Set();
+      for (let s = 0; s <= samples; s++) {
+        const t = s / samples;
+        const pt = {
+          x: tr.start.x + (tr.end.x - tr.start.x) * t,
+          y: tr.start.y + (tr.end.y - tr.start.y) * t
+        };
+        const inKeepout = refKeepouts.some((k) => pointInPolygon(pt, k.polygon));
+        if (inKeepout) {
+          keepoutSamples++;
+          uncoveredSamples++;
+          uncoveredPoints.push(pt);
+          continue;
+        }
+        const coveringPour = refPours.find((p) => pointInPolygon(pt, p.polygon));
+        if (!coveringPour) {
+          uncoveredSamples++;
+          uncoveredPoints.push(pt);
+        } else {
+          seenPourIds.add(coveringPour.id);
+        }
+      }
+      const uncoveredRatio = uncoveredSamples / (samples + 1);
+      const uncoveredLengthMil = Number((len * uncoveredRatio).toFixed(1));
+      const crossedMultiplePours = seenPourIds.size >= 2;
+      if (uncoveredLengthMil >= 10 || crossedMultiplePours) {
+        const midPt = uncoveredPoints.length > 0 ? uncoveredPoints[Math.floor(uncoveredPoints.length / 2)] : { x: (tr.start.x + tr.end.x) / 2, y: (tr.start.y + tr.end.y) / 2 };
+        const reason = keepoutSamples > 0 ? "keepout-void" : refPours.length === 0 ? "no-reference-pour" : "plane-split";
+        const isCritical = cls.groupKind === "CLK" || cls.groupKind === "DQS" || uncoveredLengthMil >= 35 || crossedMultiplePours;
+        rawViolations.push({
+          id: `SPLIT-${idx++}`,
+          net: tr.net,
+          signalLayer: tr.layer,
+          referenceLayer: refLayer,
+          trackId: tr.id,
+          uncoveredLengthMil: Math.max(uncoveredLengthMil, crossedMultiplePours ? 10 : 0),
+          totalTrackLengthMil: Number(len.toFixed(1)),
+          crossingPoint: {
+            x: Number(midPt.x.toFixed(1)),
+            y: Number(midPt.y.toFixed(1))
+          },
+          reason,
+          severity: isCritical ? "fail" : "warn",
+          recommendation: reason === "plane-split" ? `\u7F51\u7EDC ${tr.net}\uFF08\u5C42 ${tr.layer}\uFF09\u5728 (${midPt.x.toFixed(0)}, ${midPt.y.toFixed(0)}) mil \u5904\u8DE8\u8D8A\u53C2\u8003\u5C42 ${refLayer} \u7684\u5E73\u9762\u5206\u5272\u69FD\uFF08\u7F3A\u53E3\u7EA6 ${uncoveredLengthMil.toFixed(1)} mil\uFF09\uFF0C\u5EFA\u8BAE\u6865\u63A5/\u5408\u5E76\u53C2\u8003\u5730\u5E73\u9762\u6216\u5C06\u8D70\u7EBF\u6539\u9053\u907F\u5F00\u5206\u5272\u533A\u3002` : reason === "keepout-void" ? `\u7F51\u7EDC ${tr.net} \u8DE8\u8D8A\u53C2\u8003\u5C42 ${refLayer} \u7684\u6316\u7A7A/\u7981\u94FA\u533A\uFF0C\u5BFC\u81F4\u56DE\u6D41\u8DEF\u5F84\u4E2D\u65AD\u4E0E\u963B\u6297\u7A81\u53D8\uFF0C\u5EFA\u8BAE\u91CD\u65B0\u89C4\u5212\u8D70\u7EBF\u8DEF\u5F84\u6216\u7F29\u5C0F\u53C2\u8003\u5C42\u6316\u7A7A\u533A\u3002` : `\u5C42 ${refLayer} \u7F3A\u5C11\u8FDE\u7EED\u53C2\u8003\u8986\u94DC\uFF0C\u5EFA\u8BAE\u4E3A\u9AD8\u901F DDR \u8D70\u7EBF\u63D0\u4F9B\u5B8C\u6574 GND \u53C2\u8003\u5E73\u9762\u3002`
+        });
+      }
+    }
+    const merged = /* @__PURE__ */ new Map();
+    for (const v of rawViolations) {
+      const key = `${v.net}::${v.signalLayer}::${v.referenceLayer}`;
+      const prev = merged.get(key);
+      if (!prev) {
+        merged.set(key, { ...v });
+      } else {
+        prev.uncoveredLengthMil = Number((prev.uncoveredLengthMil + v.uncoveredLengthMil).toFixed(1));
+        prev.totalTrackLengthMil = Number((prev.totalTrackLengthMil + v.totalTrackLengthMil).toFixed(1));
+        if (v.severity === "fail")
+          prev.severity = "fail";
+      }
+    }
+    const violations = [...merged.values()].map((v, i) => ({
+      ...v,
+      id: `SPLIT-${i + 1}`,
+      recommendation: v.reason === "plane-split" ? `\u7F51\u7EDC ${v.net}\uFF08\u5C42 ${v.signalLayer}\uFF09\u5728 (${v.crossingPoint.x.toFixed(0)}, ${v.crossingPoint.y.toFixed(0)}) mil \u5904\u8DE8\u8D8A\u53C2\u8003\u5C42 ${v.referenceLayer} \u7684\u5E73\u9762\u5206\u5272\u69FD\uFF08\u7D2F\u8BA1\u7F3A\u53E3\u7EA6 ${v.uncoveredLengthMil.toFixed(1)} mil\uFF09\uFF0C\u5EFA\u8BAE\u6865\u63A5/\u5408\u5E76\u53C2\u8003\u5730\u5E73\u9762\u6216\u5C06\u8D70\u7EBF\u6539\u9053\u907F\u5F00\u5206\u5272\u533A\u3002` : v.recommendation
+    }));
+    violations.sort((a, b) => {
+      if (a.severity !== b.severity)
+        return a.severity === "fail" ? -1 : 1;
+      return b.uncoveredLengthMil - a.uncoveredLengthMil;
+    });
+    return violations;
+  }
+
+  // ../core/dist/audit/termination.js
+  function parseResistanceOhm(raw) {
+    if (!raw)
+      return void 0;
+    const s = raw.trim().toUpperCase().replace(/Ω|OHM|OHMS/g, "");
+    const rMid = s.match(/^(\d+)R(\d+)$/);
+    if (rMid)
+      return parseFloat(`${rMid[1]}.${rMid[2]}`);
+    const kMatch = s.match(/^(\d+(?:\.\d+)?)K$/);
+    if (kMatch)
+      return parseFloat(kMatch[1]) * 1e3;
+    const plain = s.match(/^(\d+(?:\.\d+)?)R?$/);
+    if (plain)
+      return parseFloat(plain[1]);
+    return void 0;
+  }
+  function auditDdrTerminationAndSI(snapshot, netAnalyses, profile) {
+    const findings = [];
+    let idx = 1;
+    const compByDesignator = new Map(snapshot.components.map((c) => [c.designator, c]));
+    for (const na of netAnalyses) {
+      const cls = na.classification;
+      if (cls.groupKind === "VREF" || cls.groupKind === "OTHER")
+        continue;
+      const netPads = snapshot.pads.filter((p) => p.net === cls.net);
+      const firstLoc = netPads[0] ? { x: netPads[0].x, y: netPads[0].y } : void 0;
+      const needsVtt = profile.requireVttTerminationForFlyBy && na.topology === "fly-by" && (cls.groupKind === "ADDR" || cls.groupKind === "CMD" || cls.groupKind === "CTRL" || cls.groupKind === "CLK");
+      if (needsVtt) {
+        if (na.terminationDesignators.length === 0) {
+          findings.push({
+            id: `TERM-${idx++}`,
+            net: cls.net,
+            issue: "missing-vtt",
+            measuredValue: 0,
+            expectedRange: `${profile.vttResistorRangeOhm[0]}-${profile.vttResistorRangeOhm[1]}`,
+            unit: "\u03A9",
+            location: firstLoc,
+            severity: "fail",
+            recommendation: `Fly-by \u7F51\u7EDC ${cls.net} \u672B\u7AEF\u7F3A\u5C11 VTT \u7AEF\u63A5\u7535\u963B\uFF08\u63A8\u8350 ${profile.vttResistorRangeOhm[0]}\u2013${profile.vttResistorRangeOhm[1]} \u03A9 \u4E0A\u62C9\u81F3 VTT\uFF09\uFF0C\u5C06\u5BFC\u81F4\u672B\u7AEF\u5F3A\u53CD\u5C04\u4E0E\u773C\u56FE\u95ED\u5408\u3002`
+          });
+        } else {
+          const termDes = na.terminationDesignators[0];
+          const termComp = compByDesignator.get(termDes);
+          const termVal = parseResistanceOhm(termComp?.value ?? termComp?.name);
+          if (termVal !== void 0) {
+            const [lo, hi] = profile.vttResistorRangeOhm;
+            if (termVal < lo || termVal > hi) {
+              findings.push({
+                id: `TERM-${idx++}`,
+                net: cls.net,
+                issue: "vtt-value-mismatch",
+                measuredValue: termVal,
+                expectedRange: `${lo}-${hi}`,
+                unit: "\u03A9",
+                location: termComp ? { x: termComp.x, y: termComp.y } : firstLoc,
+                severity: "warn",
+                recommendation: `\u7AEF\u63A5\u7535\u963B ${termDes}\uFF08${cls.net}\uFF09\u963B\u503C\u4E3A ${termVal} \u03A9\uFF0C\u504F\u79BB\u63A8\u8350\u8303\u56F4 ${lo}\u2013${hi} \u03A9\uFF0C\u5EFA\u8BAE\u8C03\u6574\u4EE5\u5339\u914D\u8D70\u7EBF\u7279\u5F81\u963B\u6297\u3002`
+              });
+            }
+          }
+          const lastDramDes = na.pinPairRoutes.length > 0 ? na.pinPairRoutes[na.pinPairRoutes.length - 1].toDesignator : na.dramDesignators[na.dramDesignators.length - 1];
+          const lastDramPad = netPads.find((p) => p.componentDesignator === lastDramDes);
+          const termPad = netPads.find((p) => p.componentDesignator === termDes);
+          if (lastDramPad && termPad) {
+            const d = dist2D(lastDramPad, termPad);
+            if (d > profile.maxVttDistanceFromLastDramMil) {
+              findings.push({
+                id: `TERM-${idx++}`,
+                net: cls.net,
+                issue: "vtt-too-far",
+                measuredValue: Number(d.toFixed(1)),
+                expectedRange: `<= ${profile.maxVttDistanceFromLastDramMil}`,
+                unit: "mil",
+                location: { x: termPad.x, y: termPad.y },
+                severity: "warn",
+                recommendation: `\u7AEF\u63A5\u7535\u963B ${termDes} \u8DDD\u672B\u9897\u9897\u7C92 ${lastDramDes} \u710A\u76D8 ${d.toFixed(0)} mil\uFF08\u8D85\u8FC7\u4E0A\u9650 ${profile.maxVttDistanceFromLastDramMil} mil\uFF09\uFF0C\u5EFA\u8BAE\u9760\u8FD1\u672B\u9897\u9897\u7C92\u6446\u653E\u4EE5\u7F29\u77ED\u672B\u7AEF Stub\u3002`
+              });
+            }
+          }
+        }
+      }
+      const targetZ0 = profile.singleEndedImpedanceOhm;
+      const tolOhm = targetZ0 * profile.impedanceTolerancePct / 100;
+      const zErr = Math.abs(na.estimatedZ0Ohm - targetZ0);
+      if (na.totalRoutedLengthMil > 50 && zErr > tolOhm) {
+        findings.push({
+          id: `IMP-${idx++}`,
+          net: cls.net,
+          issue: "impedance-mismatch",
+          measuredValue: na.estimatedZ0Ohm,
+          expectedRange: `${(targetZ0 - tolOhm).toFixed(1)}-${(targetZ0 + tolOhm).toFixed(1)}`,
+          unit: "\u03A9",
+          location: firstLoc,
+          severity: zErr > tolOhm * 1.6 ? "fail" : "warn",
+          recommendation: `\u7F51\u7EDC ${cls.net} \u5728\u5C42 ${na.dominantLayer} \u7EBF\u5BBD ${na.dominantWidthMil.toFixed(1)} mil \u4F30\u7B97\u7279\u5F81\u963B\u6297\u4E3A ${na.estimatedZ0Ohm} \u03A9\uFF08\u76EE\u6807 ${targetZ0} \xB1${profile.impedanceTolerancePct}% \u03A9\uFF09\uFF0C\u5EFA\u8BAE\u4F9D\u636E\u5F53\u524D\u53E0\u5C42\u5FAE\u8C03\u7EBF\u5BBD\u3002`
+        });
+      }
+      if (na.topology === "fly-by" && na.maxTapStubMil > profile.maxFlyByTapStubMil) {
+        findings.push({
+          id: `STUB-${idx++}`,
+          net: cls.net,
+          issue: "stub-too-long",
+          measuredValue: na.maxTapStubMil,
+          expectedRange: `<= ${profile.maxFlyByTapStubMil}`,
+          unit: "mil",
+          location: firstLoc,
+          severity: "warn",
+          recommendation: `Fly-by \u5206\u652F\u62BD\u5934\u957F\u5EA6 ${na.maxTapStubMil.toFixed(1)} mil \u8D85\u8FC7\u4E0A\u9650 ${profile.maxFlyByTapStubMil} mil\uFF0C\u5EFA\u8BAE\u7F29\u77ED\u5206\u652F\u4EE5\u964D\u4F4E\u53CD\u5C04\u632F\u94C3\u3002`
+        });
+      }
+      if (na.viaCount > 0 && na.minViaStubResonanceGhz < profile.minViaStubResonanceGhz) {
+        findings.push({
+          id: `VSTUB-${idx++}`,
+          net: cls.net,
+          issue: "via-stub-resonance",
+          measuredValue: na.minViaStubResonanceGhz,
+          expectedRange: `>= ${profile.minViaStubResonanceGhz}`,
+          unit: "GHz",
+          location: firstLoc,
+          severity: "warn",
+          recommendation: `\u7F51\u7EDC ${cls.net} \u8FC7\u5B54\u6B8B\u6869\u7EA6 ${na.maxViaStubMil.toFixed(1)} mil\uFF08\u8C10\u632F\u70B9 ${na.minViaStubResonanceGhz} GHz < \u76EE\u6807 ${profile.minViaStubResonanceGhz} GHz\uFF09\uFF0C\u5EFA\u8BAE\u4F18\u5148\u8D70\u4E0B\u5C42\u5185\u7535\u5C42\u51CF\u5C11\u6B8B\u6869\u6216\u8BC4\u4F30\u80CC\u94BB/\u76F2\u5B54\u3002`
+        });
+      }
+    }
+    return findings;
+  }
+
+  // ../core/dist/audit/auditor.js
+  function auditDdrPcb(snapshot, options = {}) {
+    const standard = options.standard ?? "DDR3-1600";
+    const profile = getDdrRuleProfile(standard, options.profileOverrides);
+    const { layerPhysics, netClasses, netAnalyses, detectedTopology } = extractDdrTopologies(snapshot);
+    const { diffPairAudits, byteLaneAudits, addrCmdAudit, flyByAudits } = auditDdrTiming(snapshot, netAnalyses, layerPhysics, profile);
+    const crosstalkViolations = auditDdrCrosstalk(snapshot, netClasses, layerPhysics, profile);
+    const referencePlaneViolations = auditReferencePlanes(snapshot, netClasses, layerPhysics);
+    const terminationFindings = auditDdrTerminationAndSI(snapshot, netAnalyses, profile);
+    const findings = [];
+    let fid = 1;
+    for (const dp of diffPairAudits) {
+      if (dp.status !== "pass") {
+        findings.push({
+          id: `F-${fid++}`,
+          category: "diff-skew",
+          severity: dp.status,
+          net: dp.positiveNet,
+          title: `\u5DEE\u5206\u5BF9 ${dp.pairName} \u7EC4\u5185\u504F\u659C\u8D85\u9650 (${dp.intraPairSkewPs} ps)`,
+          detail: `${dp.positiveNet}=${dp.positiveDelayPs} ps, ${dp.negativeNet}=${dp.negativeDelayPs} ps, \u504F\u659C ${dp.intraPairSkewPs} ps > \u9650\u503C ${dp.maxAllowedSkewPs} ps`,
+          recommendation: `\u5BF9\u8F83\u77ED\u7AEF ${dp.positiveDelayPs < dp.negativeDelayPs ? dp.positiveNet : dp.negativeNet} \u5B9E\u65BD\u7EC4\u5185\u76F8\u4F4D\u8865\u507F\u7ED5\u7EBF\uFF08\u9700\u8865 ${dp.intraPairSkewPs.toFixed(1)} ps\uFF09\u3002`
+        });
+      }
+    }
+    for (const bl of byteLaneAudits) {
+      for (const m of bl.memberNets) {
+        if (m.status !== "pass") {
+          findings.push({
+            id: `F-${fid++}`,
+            category: "timing",
+            severity: m.status,
+            net: m.net,
+            title: `Byte Lane ${bl.byteLane} \u7EC4\u5185\u7B49\u957F\u8D85\u9650: ${m.net} (${m.deltaToDqsPs >= 0 ? "+" : ""}${m.deltaToDqsPs} ps)`,
+            detail: `\u98DE\u884C\u65F6\u95F4 ${m.flightTimePs} ps vs DQS \u53C2\u8003 ${bl.dqsRefDelayPs} ps\uFF0C\u88D5\u91CF ${m.marginPs} ps\uFF08\u9650\u503C \xB1${bl.maxAllowedSkewPs} ps\uFF09`,
+            recommendation: m.deltaToDqsPs < 0 ? `\u5BF9 ${m.net} \u589E\u52A0\u7EA6 ${Math.abs(m.deltaToDqsPs).toFixed(1)} ps \u86C7\u5F62\u7ED5\u7EBF\u4EE5\u5BF9\u9F50 DQS${bl.byteLane}\u3002` : `${m.net} \u504F\u957F ${m.deltaToDqsPs.toFixed(1)} ps\uFF0C\u5EFA\u8BAE\u62C9\u957F DQS${bl.byteLane} \u53CA\u540C\u7EC4\u5176\u4F59\u8F83\u77ED\u6570\u636E\u7EBF\uFF0C\u6216\u7F29\u77ED ${m.net} \u8DEF\u5F84\u3002`
+          });
+        }
+      }
+    }
+    if (addrCmdAudit) {
+      for (const m of addrCmdAudit.members) {
+        if (m.status !== "pass") {
+          findings.push({
+            id: `F-${fid++}`,
+            category: "timing",
+            severity: m.status,
+            net: m.net,
+            title: `ADDR/CMD \u7B49\u957F\u8D85\u9650: ${m.net} (${m.deltaToClkPs >= 0 ? "+" : ""}${m.deltaToClkPs} ps)`,
+            detail: `\u98DE\u884C\u65F6\u95F4 ${m.flightTimePs} ps vs CLK \u53C2\u8003 ${addrCmdAudit.clkFlightTimePs} ps\uFF0C\u88D5\u91CF ${m.marginPs} ps\uFF08\u9650\u503C \xB1${addrCmdAudit.maxAllowedSkewPs} ps\uFF09`,
+            recommendation: m.deltaToClkPs < 0 ? `\u5BF9 ${m.net} \u8865\u5145\u7EA6 ${Math.abs(m.deltaToClkPs).toFixed(1)} ps \u86C7\u5F62\u7ED5\u7EBF\u5BF9\u9F50\u65F6\u949F\u3002` : `${m.net} \u8F83 CLK \u504F\u957F ${m.deltaToClkPs.toFixed(1)} ps\uFF0C\u5EFA\u8BAE\u9002\u5F53\u589E\u52A0 CLK \u5EF6\u65F6\u6216\u7F29\u77ED ${m.net}\u3002`
+          });
+        }
+      }
+    }
+    for (const fb of flyByAudits) {
+      if (fb.status !== "pass") {
+        findings.push({
+          id: `F-${fid++}`,
+          category: "fly-by",
+          severity: fb.status,
+          title: `Fly-by Write-Leveling \u7A97\u53E3\u5F02\u5E38 (${fb.dramDesignator} / Lane ${fb.byteLane})`,
+          detail: `t_CLK(${fb.clkDelayPs} ps) - t_DQS(${fb.dqsDelayPs} ps) = ${fb.clkMinusDqsPs} ps\uFF0C\u5141\u8BB8\u7A97\u53E3 [${fb.allowedWindowPs[0]}, ${fb.allowedWindowPs[1]}] ps`,
+          recommendation: `\u8C03\u6574 CLK \u6216 Byte Lane ${fb.byteLane} \u6574\u4F53\u5EF6\u65F6\uFF0C\u4F7F t_CLK - t_DQS \u843D\u5165 Write-Leveling \u53EF\u8865\u507F\u7A97\u53E3\u3002`
+        });
+      }
+    }
+    for (const na of netAnalyses) {
+      if (na.topology === "t-branch" && na.tBranchArmSkewPs > profile.maxTBranchArmSkewPs) {
+        findings.push({
+          id: `F-${fid++}`,
+          category: "t-branch",
+          severity: "fail",
+          net: na.classification.net,
+          title: `T \u578B\u62D3\u6251\u5206\u652F\u4E0D\u5BF9\u79F0: ${na.classification.net} (${na.tBranchArmSkewPs} ps)`,
+          detail: `T \u578B\u5206\u53C9\u70B9\u81F3\u5404\u9897\u7C92\u81C2\u957F\u5EF6\u65F6\u5DEE ${na.tBranchArmSkewPs} ps > \u9650\u503C ${profile.maxTBranchArmSkewPs} ps`,
+          recommendation: `\u5728 T \u578B\u8F83\u77ED\u5206\u652F\u81C2\u4E0A\u8865\u507F\u7EA6 ${na.tBranchArmSkewPs.toFixed(1)} ps \u86C7\u5F62\u7ED5\u7EBF\uFF0C\u4F7F\u5DE6\u53F3\u4E24\u81C2\u5BF9\u79F0\u3002`
+        });
+      }
+    }
+    for (const x of crosstalkViolations) {
+      findings.push({
+        id: `F-${fid++}`,
+        category: "crosstalk",
+        severity: x.severity,
+        net: x.netA,
+        layer: x.layer,
+        location: x.location,
+        title: `3W/4W \u4E32\u6270\u98CE\u9669: ${x.netA} \u2194 ${x.netB} (\u95F4\u8DDD ${x.spacingRatioW}W, \u8026\u5408 ~${x.estimatedCouplingPct}%)`,
+        detail: `\u5C42 ${x.layer} \u8FB9\u6CBF\u95F4\u8DDD ${x.edgeToEdgeSpacingMil} mil < \u8981\u6C42 ${x.requiredSpacingMil} mil\uFF0C\u5E73\u884C\u8026\u5408\u957F\u5EA6 ${x.parallelLengthMil} mil`,
+        recommendation: x.recommendation
+      });
+    }
+    for (const sp of referencePlaneViolations) {
+      findings.push({
+        id: `F-${fid++}`,
+        category: "reference-plane",
+        severity: sp.severity,
+        net: sp.net,
+        layer: sp.signalLayer,
+        location: sp.crossingPoint,
+        title: `\u53C2\u8003\u5E73\u9762\u8DE8\u5206\u5272/\u56DE\u6D41\u4E2D\u65AD: ${sp.net} (\u5C42 ${sp.signalLayer} \u2192 \u53C2\u8003\u5C42 ${sp.referenceLayer})`,
+        detail: `\u5728 (${sp.crossingPoint.x}, ${sp.crossingPoint.y}) mil \u5904\u7EA6 ${sp.uncoveredLengthMil} mil \u8D70\u7EBF\u4E0B\u65B9\u7F3A\u5C11\u8FDE\u7EED\u53C2\u8003\u94DC\u76AE (${sp.reason})`,
+        recommendation: sp.recommendation
+      });
+    }
+    for (const tf of terminationFindings) {
+      findings.push({
+        id: `F-${fid++}`,
+        category: tf.issue === "impedance-mismatch" ? "impedance" : "termination",
+        severity: tf.severity,
+        net: tf.net,
+        location: tf.location,
+        title: `${tf.issue === "missing-vtt" ? "\u7F3A\u5C11 VTT \u7AEF\u63A5" : tf.issue === "impedance-mismatch" ? "\u7279\u5F81\u963B\u6297\u504F\u79BB" : "\u7AEF\u63A5/\u6B8B\u6869\u5F02\u5E38"}: ${tf.net}`,
+        detail: `\u5B9E\u6D4B ${tf.measuredValue} ${tf.unit}\uFF0C\u76EE\u6807\u8303\u56F4 ${tf.expectedRange} ${tf.unit}`,
+        recommendation: tf.recommendation
+      });
+    }
+    const nativeDrcViolations = snapshot.existingDrcViolations ?? [];
+    for (const drc of nativeDrcViolations) {
+      findings.push({
+        id: `F-${fid++}`,
+        category: "drc",
+        severity: drc.severity === "error" ? "fail" : "warn",
+        net: drc.net,
+        layer: drc.layer,
+        location: drc.x !== void 0 && drc.y !== void 0 ? { x: drc.x, y: drc.y } : void 0,
+        title: `\u539F\u751F DRC \u8FDD\u89C4: ${drc.ruleName}`,
+        detail: drc.message,
+        recommendation: `\u4FEE\u590D\u8BE5\u539F\u751F DRC \u8FDD\u89C4\u4EE5\u786E\u4FDD\u53EF\u5236\u9020\u6027\u4E0E\u7535\u6C14\u5B89\u5168\u3002`
+      });
+    }
+    const allTimingMargins = [];
+    let timingFailCount = 0;
+    let timingWarnCount = 0;
+    for (const dp of diffPairAudits) {
+      allTimingMargins.push(dp.marginPs);
+      if (dp.status === "fail")
+        timingFailCount++;
+      else if (dp.status === "warn")
+        timingWarnCount++;
+    }
+    for (const bl of byteLaneAudits) {
+      for (const m of bl.memberNets) {
+        allTimingMargins.push(m.marginPs);
+        if (m.status === "fail")
+          timingFailCount++;
+        else if (m.status === "warn")
+          timingWarnCount++;
+      }
+    }
+    if (addrCmdAudit) {
+      for (const m of addrCmdAudit.members) {
+        allTimingMargins.push(m.marginPs);
+        if (m.status === "fail")
+          timingFailCount++;
+        else if (m.status === "warn")
+          timingWarnCount++;
+      }
+    }
+    for (const fb of flyByAudits) {
+      allTimingMargins.push(fb.marginPs);
+      if (fb.status === "fail")
+        timingFailCount++;
+      else if (fb.status === "warn")
+        timingWarnCount++;
+    }
+    for (const na of netAnalyses) {
+      if (na.topology === "t-branch" && na.tBranchArmSkewPs > profile.maxTBranchArmSkewPs) {
+        timingFailCount++;
+        allTimingMargins.push(Number((profile.maxTBranchArmSkewPs - na.tBranchArmSkewPs).toFixed(2)));
+      }
+    }
+    const worstIntraByteSkewPs = byteLaneAudits.length > 0 ? Math.max(...byteLaneAudits.map((b) => b.maxAbsSkewPs)) : 0;
+    const worstDiffSkewPs = diffPairAudits.length > 0 ? Math.max(...diffPairAudits.map((d) => d.intraPairSkewPs)) : 0;
+    const worstAddrCmdSkewPs = addrCmdAudit?.maxAbsSkewPs ?? 0;
+    const minTimingMarginPs = allTimingMargins.length > 0 ? Number(Math.min(...allTimingMargins).toFixed(2)) : 0;
+    let penalty = 0;
+    penalty += timingFailCount * 6.5 + timingWarnCount * 1.5;
+    penalty += crosstalkViolations.filter((c) => c.severity === "fail").length * 5 + crosstalkViolations.filter((c) => c.severity === "warn").length * 2;
+    penalty += referencePlaneViolations.filter((r) => r.severity === "fail").length * 8 + referencePlaneViolations.filter((r) => r.severity === "warn").length * 3;
+    penalty += terminationFindings.filter((t) => t.severity === "fail").length * 6 + terminationFindings.filter((t) => t.severity === "warn").length * 2;
+    penalty += nativeDrcViolations.filter((d) => d.severity === "error").length * 10;
+    const score = Math.max(0, Math.min(100, Math.round(100 - penalty)));
+    const hasFail = findings.some((f) => f.severity === "fail");
+    const hasWarn = findings.some((f) => f.severity === "warn");
+    const status = hasFail ? "fail" : hasWarn ? "warn" : "pass";
+    return {
+      projectName: snapshot.projectName,
+      standard,
+      auditedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      detectedTopology,
+      score,
+      status,
+      summary: {
+        totalDdrNets: netAnalyses.length,
+        byteLaneCount: byteLaneAudits.length,
+        diffPairCount: diffPairAudits.length,
+        timingFailCount,
+        timingWarnCount,
+        crosstalkViolationCount: crosstalkViolations.length,
+        referencePlaneViolationCount: referencePlaneViolations.length,
+        terminationFindingCount: terminationFindings.length,
+        nativeDrcViolationCount: nativeDrcViolations.length,
+        worstIntraByteSkewPs: Number(worstIntraByteSkewPs.toFixed(2)),
+        worstDiffSkewPs: Number(worstDiffSkewPs.toFixed(2)),
+        worstAddrCmdSkewPs: Number(worstAddrCmdSkewPs.toFixed(2)),
+        minTimingMarginPs
+      },
+      layerPhysics: [...layerPhysics.values()],
+      netAnalyses,
+      diffPairAudits,
+      byteLaneAudits,
+      addrCmdAudit,
+      flyByAudits,
+      crosstalkViolations,
+      referencePlaneViolations,
+      terminationFindings,
+      findings
+    };
+  }
+
+  // ../core/dist/tuning/obstacles.js
+  var LayerObstacleMap = class {
+    segmentsByLayer = /* @__PURE__ */ new Map();
+    circles = [];
+    keepouts = [];
+    boardOutline;
+    boardBBox;
+    constructor(snapshot) {
+      this.boardOutline = snapshot.boardOutline;
+      this.boardBBox = snapshot.boardOutline ? polygonBBox(snapshot.boardOutline) : void 0;
+      for (const tr of snapshot.tracks) {
+        this.addTrackSegment(tr.id, tr.net, tr.layer, tr.start, tr.end, tr.width);
+      }
+      for (const v of snapshot.vias) {
+        this.circles.push({
+          id: v.id,
+          net: v.net,
+          layer: 12,
+          // through-hole occupies all copper layers
+          x: v.x,
+          y: v.y,
+          radius: Math.max(v.diameter / 2, v.holeDiameter / 2 + 4)
+        });
+      }
+      for (const p of snapshot.pads) {
+        this.circles.push({
+          id: p.id,
+          net: p.net,
+          layer: p.layer,
+          x: p.x,
+          y: p.y,
+          radius: Math.hypot(p.width / 2, p.height / 2)
+        });
+      }
+      for (const k of snapshot.keepouts) {
+        this.keepouts.push({
+          layer: k.layer,
+          polygon: k.polygon,
+          bbox: polygonBBox(k.polygon)
+        });
+      }
+    }
+    addTrackSegment(id, net, layer, start, end, width) {
+      const hw = width / 2;
+      const arr = this.segmentsByLayer.get(layer) ?? [];
+      arr.push({
+        id,
+        net,
+        layer,
+        start,
+        end,
+        halfWidth: hw,
+        bbox: segmentBBox(start, end, hw)
+      });
+      this.segmentsByLayer.set(layer, arr);
+    }
+    removeTrackById(layer, id) {
+      const arr = this.segmentsByLayer.get(layer);
+      if (!arr)
+        return;
+      const filtered = arr.filter((s) => s.id !== id);
+      this.segmentsByLayer.set(layer, filtered);
+    }
+    /**
+     * Verify whether a candidate polyline of trace segments for `net` on `layer`
+     * satisfies clearance against all other-net tracks, pads, vias, keepouts, board outline,
+     * AND does not violate self-clearance against non-adjacent segments of the same net.
+     */
+    isPolylineClear(net, layer, segments, lineWidth, minClearanceMil, ignoredTrackId) {
+      const hw = lineWidth / 2;
+      const layerSegs = this.segmentsByLayer.get(layer) ?? [];
+      for (let sIdx = 0; sIdx < segments.length; sIdx++) {
+        const seg = segments[sIdx];
+        const segBox = segmentBBox(seg.start, seg.end, hw + minClearanceMil);
+        if (this.boardOutline && this.boardBBox) {
+          const edgeMargin = 15;
+          if (seg.start.x < this.boardBBox.minX + edgeMargin || seg.start.x > this.boardBBox.maxX - edgeMargin || seg.start.y < this.boardBBox.minY + edgeMargin || seg.start.y > this.boardBBox.maxY - edgeMargin || seg.end.x < this.boardBBox.minX + edgeMargin || seg.end.x > this.boardBBox.maxX - edgeMargin || seg.end.y < this.boardBBox.minY + edgeMargin || seg.end.y > this.boardBBox.maxY - edgeMargin) {
+            return false;
+          }
+          const mid = { x: (seg.start.x + seg.end.x) / 2, y: (seg.start.y + seg.end.y) / 2 };
+          if (!pointInPolygon(seg.start, this.boardOutline) || !pointInPolygon(seg.end, this.boardOutline) || !pointInPolygon(mid, this.boardOutline)) {
+            return false;
+          }
+        }
+        for (const k of this.keepouts) {
+          if (k.layer !== layer && k.layer !== 12)
+            continue;
+          if (!bboxOverlaps(segBox, k.bbox, 0))
+            continue;
+          const mid = { x: (seg.start.x + seg.end.x) / 2, y: (seg.start.y + seg.end.y) / 2 };
+          if (pointInPolygon(seg.start, k.polygon) || pointInPolygon(seg.end, k.polygon) || pointInPolygon(mid, k.polygon)) {
+            return false;
+          }
+        }
+        for (const c of this.circles) {
+          if (c.layer !== layer && c.layer !== 12 && c.layer !== 0)
+            continue;
+          if (c.net === net) {
+            if (sIdx === 0 || sIdx === segments.length - 1)
+              continue;
+            const d2 = pointToSegmentDistance(c, seg.start, seg.end).distance;
+            if (d2 < c.radius + hw + 2)
+              return false;
+            continue;
+          }
+          const req = c.radius + hw + minClearanceMil;
+          if (c.x + req < segBox.minX || c.x - req > segBox.maxX || c.y + req < segBox.minY || c.y - req > segBox.maxY) {
+            continue;
+          }
+          const d = pointToSegmentDistance(c, seg.start, seg.end).distance;
+          if (d < req)
+            return false;
+        }
+        for (const obs of layerSegs) {
+          if (obs.id === ignoredTrackId)
+            continue;
+          if (obs.net === net) {
+            const isEndpoint = sIdx === 0 && (dist2D(seg.start, obs.start) < 2 || dist2D(seg.start, obs.end) < 2) || sIdx === segments.length - 1 && (dist2D(seg.end, obs.start) < 2 || dist2D(seg.end, obs.end) < 2);
+            if (isEndpoint)
+              continue;
+            if (!bboxOverlaps(segBox, obs.bbox, 0))
+              continue;
+            const d2 = segmentToSegmentDistance(seg.start, seg.end, obs.start, obs.end);
+            if (d2 < hw + obs.halfWidth + minClearanceMil)
+              return false;
+            continue;
+          }
+          const req = hw + obs.halfWidth + minClearanceMil;
+          if (!bboxOverlaps(segBox, obs.bbox, obs.halfWidth))
+            continue;
+          const d = segmentToSegmentDistance(seg.start, seg.end, obs.start, obs.end);
+          if (d < req)
+            return false;
+        }
+      }
+      return true;
+    }
+  };
+
+  // ../core/dist/tuning/serpentine.js
+  function generateChamferedSerpentinePoints(start, end, meanderCount, amplitude, halfPitch, chamferRatio, mode, leadInMargin) {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const segLen = Math.hypot(dx, dy);
+    const ux = dx / segLen;
+    const uy = dy / segLen;
+    const nx = -uy;
+    const ny = ux;
+    const toWorld = (u, v) => ({
+      x: Number((start.x + ux * u + nx * v).toFixed(3)),
+      y: Number((start.y + uy * u + ny * v).toFixed(3))
+    });
+    const c = Math.min(amplitude * chamferRatio, halfPitch * 0.22, amplitude * 0.42);
+    const spanUsed = meanderCount * halfPitch;
+    const startU = Math.max(leadInMargin, (segLen - spanUsed) / 2);
+    const pts = [toWorld(0, 0)];
+    if (startU > 0.5) {
+      pts.push(toWorld(startU, 0));
+    }
+    for (let k = 0; k < meanderCount; k++) {
+      const u0 = startU + k * halfPitch;
+      const u1 = u0 + halfPitch;
+      const dir = mode === "positive" ? 1 : mode === "negative" ? -1 : k % 2 === 0 ? 1 : -1;
+      if (c > 0.25) {
+        pts.push(toWorld(u0 + c, dir * c));
+        if (amplitude > 2 * c + 0.25) {
+          pts.push(toWorld(u0 + c, dir * (amplitude - c)));
+        }
+        pts.push(toWorld(u0 + 2 * c, dir * amplitude));
+        pts.push(toWorld(u1 - 2 * c, dir * amplitude));
+        if (amplitude > 2 * c + 0.25) {
+          pts.push(toWorld(u1 - c, dir * (amplitude - c)));
+        }
+        pts.push(toWorld(u1 - c, dir * c));
+        pts.push(toWorld(u1, 0));
+      } else {
+        pts.push(toWorld(u0, dir * amplitude));
+        pts.push(toWorld(u1, dir * amplitude));
+        pts.push(toWorld(u1, 0));
+      }
+    }
+    const endU = startU + spanUsed;
+    if (segLen - endU > 0.5) {
+      pts.push(toWorld(segLen, 0));
+    }
+    const deduped = [];
+    for (const p of pts) {
+      if (deduped.length === 0 || dist2D(deduped[deduped.length - 1], p) > 0.25) {
+        deduped.push(p);
+      }
+    }
+    const cleaned = [];
+    for (const p of deduped) {
+      while (cleaned.length >= 2) {
+        const a = cleaned[cleaned.length - 2];
+        const b = cleaned[cleaned.length - 1];
+        const v1x = b.x - a.x;
+        const v1y = b.y - a.y;
+        const v2x = p.x - b.x;
+        const v2y = p.y - b.y;
+        const len1 = Math.hypot(v1x, v1y);
+        const len2 = Math.hypot(v2x, v2y);
+        if (len1 > 1e-4 && len2 > 1e-4) {
+          const cross = Math.abs(v1x * v2y - v1y * v2x) / (len1 * len2);
+          const dot = (v1x * v2x + v1y * v2y) / (len1 * len2);
+          if (cross < 1e-3 && dot > 0.999) {
+            cleaned.pop();
+            continue;
+          }
+        }
+        break;
+      }
+      cleaned.push(p);
+    }
+    let totalLengthMil = 0;
+    for (let i = 0; i < cleaned.length - 1; i++) {
+      totalLengthMil += dist2D(cleaned[i], cleaned[i + 1]);
+    }
+    return {
+      points: cleaned,
+      totalLengthMil,
+      addedLengthMil: Math.max(0, totalLengthMil - segLen)
+    };
+  }
+  function solveSerpentineForTrack(track, obstacleMap, options) {
+    if (track.isArc || track.locked)
+      return null;
+    const segLen = dist2D(track.start, track.end);
+    const { tuning } = options.profile;
+    const lineW = Math.max(track.width, 3);
+    const minHalfPitch = Math.max(lineW * tuning.meanderPitchMultiplier, lineW + tuning.minClearanceMil * 2.2);
+    const leadMargin = Math.min(tuning.preferredEndMarginMil, segLen * 0.15);
+    const usableLen = segLen - 2 * leadMargin;
+    if (usableLen < minHalfPitch * 1.05 || options.targetAddedLengthMil < 3) {
+      return null;
+    }
+    const maxBumps = Math.min(28, Math.floor(usableLen / minHalfPitch));
+    if (maxBumps < 1)
+      return null;
+    const modes = ["symmetric", "positive", "negative"];
+    let best = null;
+    const delayPerMil = options.layerModel?.propagationDelayPsPerMil ?? 0.165;
+    for (const mode of modes) {
+      for (let n = 1; n <= maxBumps; n++) {
+        const halfPitch = Math.min(minHalfPitch * 1.8, usableLen / n);
+        if (halfPitch < minHalfPitch * 0.99)
+          continue;
+        const kFactor = 2 - 4 * tuning.chamferRatio * (2 - Math.SQRT2);
+        const exactAmp = options.targetAddedLengthMil / (n * Math.max(0.8, kFactor));
+        const ampCandidates = [];
+        if (exactAmp >= tuning.minAmplitudeMil && exactAmp <= tuning.maxAmplitudeMil) {
+          ampCandidates.push(exactAmp);
+        }
+        if (exactAmp > tuning.maxAmplitudeMil) {
+          ampCandidates.push(tuning.maxAmplitudeMil);
+        }
+        for (const scale of [0.85, 0.7, 0.55, 0.4]) {
+          const a = Math.min(exactAmp, tuning.maxAmplitudeMil) * scale;
+          if (a >= tuning.minAmplitudeMil)
+            ampCandidates.push(a);
+        }
+        for (const rawAmp of ampCandidates) {
+          let amp = rawAmp;
+          let gen = generateChamferedSerpentinePoints(track.start, track.end, n, amp, halfPitch, tuning.chamferRatio, mode, leadMargin);
+          if (rawAmp === exactAmp && gen.addedLengthMil > 0.1) {
+            for (let it = 0; it < 3; it++) {
+              const err = options.targetAddedLengthMil - gen.addedLengthMil;
+              if (Math.abs(err) < 0.25)
+                break;
+              amp = Math.max(tuning.minAmplitudeMil, Math.min(tuning.maxAmplitudeMil, amp + err / (n * Math.max(0.8, kFactor))));
+              gen = generateChamferedSerpentinePoints(track.start, track.end, n, amp, halfPitch, tuning.chamferRatio, mode, leadMargin);
+            }
+          }
+          if (gen.addedLengthMil < 2)
+            continue;
+          if (gen.addedLengthMil > options.targetAddedLengthMil + 4)
+            continue;
+          const segments = [];
+          for (let i = 0; i < gen.points.length - 1; i++) {
+            segments.push({ start: gen.points[i], end: gen.points[i + 1] });
+          }
+          const clear = obstacleMap.isPolylineClear(track.net, track.layer, segments, lineW, tuning.minClearanceMil, track.id);
+          if (!clear)
+            continue;
+          const deficit = Math.abs(options.targetAddedLengthMil - gen.addedLengthMil);
+          const modeBonus = mode === "symmetric" ? 0 : 1.5;
+          const aspectPenalty = amp / Math.max(halfPitch, 1) > 2.2 ? 3 : 0;
+          const compactPenalty = n * 0.08;
+          const candidateScore = deficit + modeBonus + aspectPenalty + compactPenalty;
+          if (!best || candidateScore < best.score) {
+            best = {
+              mode,
+              meanderCount: n,
+              amplitude: amp,
+              halfPitch,
+              points: gen.points,
+              totalLengthMil: gen.totalLengthMil,
+              addedLengthMil: gen.addedLengthMil,
+              score: candidateScore
+            };
+          }
+          if (deficit < 0.8 && mode === "symmetric") {
+            break;
+          }
+        }
+        if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === "symmetric") {
+          break;
+        }
+      }
+    }
+    if (!best)
+      return null;
+    const newSegments = [];
+    for (let i = 0; i < best.points.length - 1; i++) {
+      newSegments.push({ start: best.points[i], end: best.points[i + 1] });
+    }
+    return {
+      net: track.net,
+      layer: track.layer,
+      removedTrackId: track.id,
+      originalLengthMil: Number(segLen.toFixed(2)),
+      newLengthMil: Number(best.totalLengthMil.toFixed(2)),
+      addedLengthMil: Number(best.addedLengthMil.toFixed(2)),
+      addedDelayPs: Number((best.addedLengthMil * delayPerMil).toFixed(2)),
+      lineWidthMil: lineW,
+      meanderCount: best.meanderCount,
+      amplitudeMil: Number(best.amplitude.toFixed(2)),
+      pitchMil: Number((best.halfPitch * 2).toFixed(2)),
+      newSegments
+    };
+  }
+
+  // ../core/dist/tuning/planner.js
+  function planDdrTuning(snapshot, options = {}) {
+    const standard = options.standard ?? "DDR3-1600";
+    const profile = getDdrRuleProfile(standard, options.profileOverrides);
+    const audit = auditDdrPcb(snapshot, options);
+    const { layerPhysics, netAnalyses } = extractDdrTopologies(snapshot);
+    const obstacleMap = new LayerObstacleMap(snapshot);
+    const usedTrackIds = /* @__PURE__ */ new Set();
+    const analysisByNet = new Map(netAnalyses.map((n) => [n.classification.net, n]));
+    const projectedDelayByNet = /* @__PURE__ */ new Map();
+    for (const na of netAnalyses) {
+      projectedDelayByNet.set(na.classification.net, na.flightTimePs);
+    }
+    const actions = [];
+    const getCandidateTracksForNet = (net, allowedIds) => {
+      const na = analysisByNet.get(net);
+      const onRouteIds = /* @__PURE__ */ new Set();
+      if (na) {
+        for (const r of na.pinPairRoutes) {
+          for (const id of r.trackIds)
+            onRouteIds.add(id);
+        }
+      }
+      return snapshot.tracks.filter((t) => {
+        if (t.net !== net || t.isArc || t.locked || usedTrackIds.has(t.id))
+          return false;
+        if (allowedIds && !allowedIds.has(t.id))
+          return false;
+        if (onRouteIds.size > 0 && !onRouteIds.has(t.id))
+          return false;
+        return dist2D(t.start, t.end) >= 55;
+      }).sort((a, b) => dist2D(b.start, b.end) - dist2D(a.start, a.end));
+    };
+    const commitReplacement = (rep) => {
+      usedTrackIds.add(rep.removedTrackId);
+      obstacleMap.removeTrackById(rep.layer, rep.removedTrackId);
+      rep.newSegments.forEach((seg, idx) => {
+        obstacleMap.addTrackSegment(`${rep.removedTrackId}_serp_${idx}`, rep.net, rep.layer, seg.start, seg.end, rep.lineWidthMil);
+      });
+    };
+    const tuneSingleNet = (net, targetDelayPs, reason, allowedTrackIds) => {
+      const curDelay = projectedDelayByNet.get(net);
+      if (curDelay === void 0)
+        return null;
+      const reqDelay = Number((targetDelayPs - curDelay).toFixed(2));
+      if (reqDelay <= 0.8)
+        return null;
+      const candidates = getCandidateTracksForNet(net, allowedTrackIds);
+      const replacements = [];
+      let remainingDelayPs = reqDelay;
+      for (const tr of candidates) {
+        if (remainingDelayPs <= 0.8)
+          break;
+        const model = layerPhysics.get(tr.layer);
+        const psPerMil = model?.propagationDelayPsPerMil ?? 0.165;
+        const targetLenMil = remainingDelayPs / psPerMil;
+        const rep = solveSerpentineForTrack(tr, obstacleMap, {
+          targetAddedLengthMil: targetLenMil,
+          profile,
+          layerModel: model
+        });
+        if (!rep)
+          continue;
+        commitReplacement(rep);
+        replacements.push(rep);
+        remainingDelayPs = Math.max(0, Number((remainingDelayPs - rep.addedDelayPs).toFixed(2)));
+      }
+      const achievedDelayPs = Number(replacements.reduce((s, r) => s + r.addedDelayPs, 0).toFixed(2));
+      const residualErrorPs = Number(Math.max(0, reqDelay - achievedDelayPs).toFixed(2));
+      projectedDelayByNet.set(net, Number((curDelay + achievedDelayPs).toFixed(2)));
+      const status = replacements.length === 0 ? "blocked" : residualErrorPs <= Math.max(3, reqDelay * 0.15) ? "planned" : "partial";
+      const action = {
+        net,
+        reason,
+        targetDelayPs: Number(targetDelayPs.toFixed(2)),
+        currentDelayPs: Number(curDelay.toFixed(2)),
+        requiredAddedDelayPs: reqDelay,
+        achievedAddedDelayPs: achievedDelayPs,
+        residualErrorPs,
+        replacements,
+        status,
+        note: status === "blocked" ? `\u672A\u627E\u5230\u6EE1\u8DB3 ${profile.tuning.minClearanceMil} mil \u5B89\u5168\u95F4\u8DDD\u7684\u53EF\u7528\u76F4\u7EBF\u6BB5\uFF0C\u5EFA\u8BAE\u624B\u5DE5\u817E\u51FA\u7ED5\u7EBF\u901A\u9053\u3002` : status === "partial" ? `\u53D7\u5468\u56F4\u5E03\u7EBF\u7A7A\u95F4\u9650\u5236\uFF0C\u5DF2\u5B89\u5168\u8865\u507F ${achievedDelayPs} ps\uFF08\u5269\u4F59 ${residualErrorPs} ps\uFF09\u3002` : void 0
+      };
+      actions.push(action);
+      return action;
+    };
+    const tBranchSharedTrunkIds = /* @__PURE__ */ new Map();
+    for (const na of netAnalyses) {
+      if (na.topology !== "t-branch" || na.pinPairRoutes.length < 2)
+        continue;
+      const shortRoute = na.pinPairRoutes[0];
+      const longRoute = na.pinPairRoutes[na.pinPairRoutes.length - 1];
+      const longTrackSet = new Set(longRoute.trackIds);
+      const sharedTrunk = new Set(shortRoute.trackIds.filter((id) => longTrackSet.has(id)));
+      if (sharedTrunk.size > 0) {
+        tBranchSharedTrunkIds.set(na.classification.net, sharedTrunk);
+      }
+      if (na.tBranchArmSkewPs > profile.maxTBranchArmSkewPs) {
+        const shortOnlyTrackIds = new Set(shortRoute.trackIds.filter((id) => !longTrackSet.has(id)));
+        if (shortOnlyTrackIds.size > 0) {
+          const deltaNeeded = longRoute.totalDelayPs - shortRoute.totalDelayPs;
+          const curNetDelay = projectedDelayByNet.get(na.classification.net) ?? na.flightTimePs;
+          const act = tuneSingleNet(na.classification.net, curNetDelay + deltaNeeded, "t-branch-balance", shortOnlyTrackIds);
+          if (act) {
+            const newAvg = Number(((shortRoute.totalDelayPs + act.achievedAddedDelayPs + longRoute.totalDelayPs) / 2).toFixed(2));
+            projectedDelayByNet.set(na.classification.net, newAvg);
+          }
+        }
+      }
+    }
+    const liftedPairTargets = /* @__PURE__ */ new Map();
+    if (audit.addrCmdAudit) {
+      const clkPair = audit.diffPairAudits.find((d) => d.kind === "CLK");
+      if (clkPair) {
+        const pD = projectedDelayByNet.get(clkPair.positiveNet) ?? clkPair.positiveDelayPs;
+        const nD = projectedDelayByNet.get(clkPair.negativeNet) ?? clkPair.negativeDelayPs;
+        let baseTarget = Math.max(pD, nD);
+        const maxAddrDelay = Math.max(...audit.addrCmdAudit.members.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs), baseTarget);
+        if (maxAddrDelay - baseTarget > profile.maxAddrCmdToClkSkewPs * 0.7) {
+          baseTarget = Number((maxAddrDelay - profile.maxAddrCmdToClkSkewPs * 0.25).toFixed(2));
+        }
+        liftedPairTargets.set(clkPair.pairName, baseTarget);
+      }
+    }
+    for (const lane of audit.byteLaneAudits) {
+      if (!lane.dqsPositiveNet || !lane.dqsNegativeNet)
+        continue;
+      const dp = audit.diffPairAudits.find((d) => d.positiveNet === lane.dqsPositiveNet && d.negativeNet === lane.dqsNegativeNet);
+      if (!dp)
+        continue;
+      const pD = projectedDelayByNet.get(dp.positiveNet) ?? dp.positiveDelayPs;
+      const nD = projectedDelayByNet.get(dp.negativeNet) ?? dp.negativeDelayPs;
+      let baseTarget = Math.max(pD, nD);
+      const maxMemberDelay = Math.max(...lane.memberNets.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs), baseTarget);
+      if (maxMemberDelay - baseTarget > profile.maxIntraByteSkewPs * 0.65) {
+        baseTarget = Number((maxMemberDelay - profile.maxIntraByteSkewPs * 0.25).toFixed(2));
+      }
+      liftedPairTargets.set(dp.pairName, baseTarget);
+    }
+    for (const dp of audit.diffPairAudits) {
+      const pDly = projectedDelayByNet.get(dp.positiveNet) ?? dp.positiveDelayPs;
+      const nDly = projectedDelayByNet.get(dp.negativeNet) ?? dp.negativeDelayPs;
+      const target = liftedPairTargets.get(dp.pairName) ?? Math.max(pDly, nDly);
+      const skewTol = Math.min(profile.maxDiffIntraPairSkewPs * 0.5, 2.5);
+      if (target - pDly > skewTol) {
+        tuneSingleNet(dp.positiveNet, target, "diff-intra-pair", tBranchSharedTrunkIds.get(dp.positiveNet));
+      }
+      if (target - nDly > skewTol) {
+        tuneSingleNet(dp.negativeNet, target, "diff-intra-pair", tBranchSharedTrunkIds.get(dp.negativeNet));
+      }
+    }
+    for (const lane of audit.byteLaneAudits) {
+      const dqsP = lane.dqsPositiveNet;
+      const dqsN = lane.dqsNegativeNet;
+      const dqsPDelay = dqsP ? projectedDelayByNet.get(dqsP) ?? lane.dqsRefDelayPs : lane.dqsRefDelayPs;
+      const dqsNDelay = dqsN ? projectedDelayByNet.get(dqsN) ?? lane.dqsRefDelayPs : lane.dqsRefDelayPs;
+      const laneTargetPs = (dqsPDelay + dqsNDelay) / 2;
+      const triggerThreshold = profile.maxIntraByteSkewPs * 0.55;
+      for (const m of lane.memberNets) {
+        const cur = projectedDelayByNet.get(m.net) ?? m.flightTimePs;
+        if (laneTargetPs - cur > triggerThreshold) {
+          tuneSingleNet(m.net, laneTargetPs, "intra-byte-skew");
+        }
+      }
+    }
+    if (audit.addrCmdAudit) {
+      const clkPair = audit.diffPairAudits.find((d) => d.kind === "CLK");
+      let clkTargetPs = audit.addrCmdAudit.clkFlightTimePs;
+      if (clkPair) {
+        const pD = projectedDelayByNet.get(clkPair.positiveNet) ?? clkPair.positiveDelayPs;
+        const nD = projectedDelayByNet.get(clkPair.negativeNet) ?? clkPair.negativeDelayPs;
+        clkTargetPs = (pD + nD) / 2;
+      }
+      const triggerThreshold = profile.maxAddrCmdToClkSkewPs * 0.55;
+      for (const m of audit.addrCmdAudit.members) {
+        const cur = projectedDelayByNet.get(m.net) ?? m.flightTimePs;
+        if (clkTargetPs - cur > triggerThreshold) {
+          tuneSingleNet(m.net, clkTargetPs, "addr-cmd-skew", tBranchSharedTrunkIds.get(m.net));
+        }
+      }
+    }
+    const existingPairSet = new Set((snapshot.existingDiffPairs ?? []).map((p) => `${p.positiveNet}::${p.negativeNet}`));
+    const diffPairsToCreate = audit.diffPairAudits.filter((dp) => {
+      if (existingPairSet.has(`${dp.positiveNet}::${dp.negativeNet}`))
+        return false;
+      const pNa = analysisByNet.get(dp.positiveNet);
+      const nNa = analysisByNet.get(dp.negativeNet);
+      return Boolean(pNa && nNa && pNa.dominantLayer === nNa.dominantLayer);
+    }).map((dp) => ({
+      name: dp.pairName,
+      positiveNet: dp.positiveNet,
+      negativeNet: dp.negativeNet
+    }));
+    const existingGroupNames = new Set((snapshot.existingEqualLengthGroups ?? []).map((g) => g.name));
+    const equalLengthGroupsToCreate = [];
+    for (const bl of audit.byteLaneAudits) {
+      const groupName = `DDR_BYTE_LANE_${bl.byteLane}`;
+      if (!existingGroupNames.has(groupName)) {
+        const nets = [
+          ...bl.dqsPositiveNet ? [bl.dqsPositiveNet] : [],
+          ...bl.dqsNegativeNet ? [bl.dqsNegativeNet] : [],
+          ...bl.memberNets.map((m) => m.net)
+        ];
+        if (nets.length >= 2) {
+          equalLengthGroupsToCreate.push({ name: groupName, nets });
+        }
+      }
+    }
+    if (audit.addrCmdAudit) {
+      const groupName = "DDR_ADDR_CMD_CTRL";
+      if (!existingGroupNames.has(groupName)) {
+        const clkNets = netAnalyses.filter((n) => n.classification.groupKind === "CLK").map((n) => n.classification.net);
+        const nets = [...clkNets, ...audit.addrCmdAudit.members.map((m) => m.net)];
+        if (nets.length >= 2) {
+          equalLengthGroupsToCreate.push({ name: groupName, nets });
+        }
+      }
+    }
+    const manualRemediationItems = audit.findings.filter((f) => f.category === "reference-plane" || f.category === "termination" || f.category === "crosstalk" || f.category === "impedance");
+    const totalAddedLengthMil = Number(actions.flatMap((a) => a.replacements).reduce((s, r) => s + r.addedLengthMil, 0).toFixed(2));
+    const totalSegmentsAdded = actions.flatMap((a) => a.replacements).reduce((s, r) => s + r.newSegments.length, 0);
+    const totalTracksReplaced = actions.reduce((s, a) => s + a.replacements.length, 0);
+    return {
+      projectName: snapshot.projectName,
+      standard,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+      actions,
+      edaRuleSync: {
+        diffPairsToCreate,
+        equalLengthGroupsToCreate
+      },
+      manualRemediationItems,
+      summary: {
+        totalNetsTargeted: actions.length,
+        fullyTunedNets: actions.filter((a) => a.status === "planned").length,
+        partiallyTunedNets: actions.filter((a) => a.status === "partial").length,
+        blockedNets: actions.filter((a) => a.status === "blocked").length,
+        totalAddedLengthMil,
+        totalSegmentsAdded,
+        totalTracksReplaced
+      }
+    };
+  }
+  function applyTuningPlanToSnapshot(snapshot, plan) {
+    const removedIds = /* @__PURE__ */ new Set();
+    const addedTracks = [];
+    for (const act of plan.actions) {
+      for (const rep of act.replacements) {
+        removedIds.add(rep.removedTrackId);
+        rep.newSegments.forEach((seg, idx) => {
+          addedTracks.push({
+            id: `${rep.removedTrackId}_serp_${idx}`,
+            net: rep.net,
+            layer: rep.layer,
+            start: { ...seg.start },
+            end: { ...seg.end },
+            width: rep.lineWidthMil
+          });
+        });
+      }
+    }
+    return {
+      ...snapshot,
+      extractedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      tracks: [...snapshot.tracks.filter((t) => !removedIds.has(t.id)), ...addedTracks],
+      existingDiffPairs: [
+        ...snapshot.existingDiffPairs ?? [],
+        ...plan.edaRuleSync.diffPairsToCreate
+      ],
+      existingEqualLengthGroups: [
+        ...snapshot.existingEqualLengthGroups ?? [],
+        ...plan.edaRuleSync.equalLengthGroupsToCreate
+      ]
+    };
+  }
+
+  // ../core/dist/tuning/comparison.js
+  function compareAuditReports(before, after) {
+    const afterByNet = new Map(after.netAnalyses.map((n) => [n.classification.net, n]));
+    const buildSkewMap = (rep) => {
+      const m = /* @__PURE__ */ new Map();
+      for (const bl of rep.byteLaneAudits) {
+        for (const mem of bl.memberNets)
+          m.set(mem.net, mem.deltaToDqsPs);
+      }
+      if (rep.addrCmdAudit) {
+        for (const mem of rep.addrCmdAudit.members)
+          m.set(mem.net, mem.deltaToClkPs);
+      }
+      for (const dp of rep.diffPairAudits) {
+        m.set(dp.positiveNet, dp.intraPairSkewPs);
+        m.set(dp.negativeNet, -dp.intraPairSkewPs);
+      }
+      return m;
+    };
+    const beforeSkew = buildSkewMap(before);
+    const afterSkew = buildSkewMap(after);
+    const perNetComparison = before.netAnalyses.map((bn) => {
+      const net = bn.classification.net;
+      const an = afterByNet.get(net);
+      return {
+        net,
+        groupKind: bn.classification.groupKind,
+        byteLane: bn.classification.byteLane,
+        beforeLengthMil: bn.totalRoutedLengthMil,
+        afterLengthMil: an?.totalRoutedLengthMil ?? bn.totalRoutedLengthMil,
+        beforeDelayPs: bn.flightTimePs,
+        afterDelayPs: an?.flightTimePs ?? bn.flightTimePs,
+        beforeSkewPs: beforeSkew.get(net),
+        afterSkewPs: afterSkew.get(net)
+      };
+    });
+    return {
+      before,
+      after,
+      scoreDelta: Number((after.score - before.score).toFixed(1)),
+      worstIntraByteSkewDeltaPs: Number((after.summary.worstIntraByteSkewPs - before.summary.worstIntraByteSkewPs).toFixed(2)),
+      worstDiffSkewDeltaPs: Number((after.summary.worstDiffSkewPs - before.summary.worstDiffSkewPs).toFixed(2)),
+      worstAddrCmdSkewDeltaPs: Number((after.summary.worstAddrCmdSkewPs - before.summary.worstAddrCmdSkewPs).toFixed(2)),
+      minTimingMarginDeltaPs: Number((after.summary.minTimingMarginPs - before.summary.minTimingMarginPs).toFixed(2)),
+      timingFailDelta: after.summary.timingFailCount - before.summary.timingFailCount,
+      drcViolationDelta: after.summary.nativeDrcViolationCount - before.summary.nativeDrcViolationCount,
+      perNetComparison
+    };
+  }
+
+  // ../core/dist/report/htmlReport.js
+  function esc(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function layerColor(layerId) {
+    if (layerId === 1)
+      return "#ef4444";
+    if (layerId === 2)
+      return "#3b82f6";
+    if (layerId === 15)
+      return "#22c55e";
+    if (layerId === 16)
+      return "#f59e0b";
+    if (layerId === 17)
+      return "#a855f7";
+    if (layerId === 18)
+      return "#06b6d4";
+    return "#94a3b8";
+  }
+  function renderPcbSvg(snapshot, audit, plan) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    const expand = (x, y) => {
+      if (x < minX)
+        minX = x;
+      if (y < minY)
+        minY = y;
+      if (x > maxX)
+        maxX = x;
+      if (y > maxY)
+        maxY = y;
+    };
+    if (snapshot.boardOutline) {
+      const b = polygonBBox(snapshot.boardOutline);
+      expand(b.minX, b.minY);
+      expand(b.maxX, b.maxY);
+    }
+    for (const t of snapshot.tracks) {
+      expand(t.start.x, t.start.y);
+      expand(t.end.x, t.end.y);
+    }
+    for (const p of snapshot.pads)
+      expand(p.x, p.y);
+    if (!Number.isFinite(minX)) {
+      minX = 0;
+      minY = 0;
+      maxX = 2e3;
+      maxY = 1200;
+    }
+    const pad = Math.max(80, (maxX - minX) * 0.06);
+    const vx = minX - pad;
+    const vy = minY - pad;
+    const vw = Math.max(200, maxX - minX + pad * 2);
+    const vh = Math.max(200, maxY - minY + pad * 2);
+    const parts = [];
+    parts.push(`<svg viewBox="${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}" class="pcb-svg" xmlns="http://www.w3.org/2000/svg">`);
+    if (snapshot.boardOutline) {
+      const pts = snapshot.boardOutline.points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      parts.push(`<polygon points="${pts}" fill="#0f172a" stroke="#eab308" stroke-width="${(vw * 25e-4).toFixed(2)}" />`);
+    }
+    for (const pour of snapshot.pours) {
+      const pts = pour.polygon.points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      const fill = /^GND/i.test(pour.net) ? "rgba(34,197,94,0.12)" : "rgba(245,158,11,0.12)";
+      const stroke = /^GND/i.test(pour.net) ? "rgba(34,197,94,0.45)" : "rgba(245,158,11,0.45)";
+      parts.push(`<polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-dasharray="14 8" stroke-width="${(vw * 14e-4).toFixed(2)}"><title>Pour ${esc(pour.net)} (Layer ${pour.layer})</title></polygon>`);
+    }
+    for (const k of snapshot.keepouts) {
+      const pts = k.polygon.points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      parts.push(`<polygon points="${pts}" fill="rgba(239,68,68,0.16)" stroke="#ef4444" stroke-dasharray="8 6" stroke-width="${(vw * 15e-4).toFixed(2)}"><title>Keepout ${esc(k.name ?? k.id)}</title></polygon>`);
+    }
+    const serpIds = /* @__PURE__ */ new Set();
+    if (plan) {
+      for (const a of plan.actions) {
+        for (const r of a.replacements) {
+          r.newSegments.forEach((_, idx) => serpIds.add(`${r.removedTrackId}_serp_${idx}`));
+        }
+      }
+    }
+    for (const t of snapshot.tracks) {
+      const isSerp = serpIds.has(t.id) || t.id.includes("_serp_");
+      const stroke = isSerp ? "#22d3ee" : layerColor(t.layer);
+      const sw = Math.max(t.width, vw * 18e-4);
+      parts.push(`<line x1="${t.start.x.toFixed(1)}" y1="${t.start.y.toFixed(1)}" x2="${t.end.x.toFixed(1)}" y2="${t.end.y.toFixed(1)}" stroke="${stroke}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round" opacity="${isSerp ? "1" : "0.88"}"><title>${esc(t.net)} | L${t.layer} | W=${t.width}mil${isSerp ? " (Serpentine Tuned)" : ""}</title></line>`);
+    }
+    for (const p of snapshot.pads) {
+      const rx = Math.max(p.width / 2, vw * 28e-4);
+      const ry = Math.max(p.height / 2, vw * 28e-4);
+      parts.push(`<rect x="${(p.x - rx).toFixed(1)}" y="${(p.y - ry).toFixed(1)}" width="${(rx * 2).toFixed(1)}" height="${(ry * 2).toFixed(1)}" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1"><title>${esc(p.componentDesignator ?? "")}.${esc(p.padNumber)} (${esc(p.net)})</title></rect>`);
+    }
+    for (const v of snapshot.vias) {
+      const r = Math.max(v.diameter / 2, vw * 3e-3);
+      parts.push(`<circle cx="${v.x.toFixed(1)}" cy="${v.y.toFixed(1)}" r="${r.toFixed(1)}" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"><title>Via ${esc(v.net)} (${v.holeDiameter}/${v.diameter} mil)</title></circle>`);
+    }
+    for (const c of snapshot.components) {
+      const fs = Math.max(26, vw * 0.015);
+      parts.push(`<text x="${c.x.toFixed(1)}" y="${(c.y - 24).toFixed(1)}" fill="#f8fafc" font-size="${fs.toFixed(1)}" font-family="monospace" font-weight="700" text-anchor="middle">${esc(c.designator)}</text>`);
+    }
+    const mr = Math.max(18, vw * 85e-4);
+    for (const sp of audit.referencePlaneViolations) {
+      parts.push(`<g><circle cx="${sp.crossingPoint.x}" cy="${sp.crossingPoint.y}" r="${mr.toFixed(1)}" fill="rgba(239,68,68,0.28)" stroke="#ef4444" stroke-width="${(mr * 0.2).toFixed(1)}"/><title>Split Crossing: ${esc(sp.net)} (${sp.uncoveredLengthMil} mil)</title></g>`);
+    }
+    for (const xt of audit.crosstalkViolations) {
+      parts.push(`<g><circle cx="${xt.location.x}" cy="${xt.location.y}" r="${(mr * 0.85).toFixed(1)}" fill="rgba(245,158,11,0.28)" stroke="#f59e0b" stroke-width="${(mr * 0.18).toFixed(1)}"/><title>Crosstalk: ${esc(xt.netA)} &lt;-&gt; ${esc(xt.netB)} (${xt.spacingRatioW}W)</title></g>`);
+    }
+    parts.push("</svg>");
+    return parts.join("\n");
+  }
+  function renderSkewChart(before, after) {
+    const rows = [];
+    for (const dp of before.diffPairAudits) {
+      const adp = after?.diffPairAudits.find((x) => x.pairName === dp.pairName);
+      rows.push({
+        label: `${dp.pairName} (Diff)`,
+        limit: dp.maxAllowedSkewPs,
+        beforeVal: dp.intraPairSkewPs,
+        afterVal: adp?.intraPairSkewPs
+      });
+    }
+    for (const bl of before.byteLaneAudits) {
+      const abl = after?.byteLaneAudits.find((x) => x.byteLane === bl.byteLane);
+      for (const m of bl.memberNets) {
+        const am = abl?.memberNets.find((x) => x.net === m.net);
+        rows.push({
+          label: `${m.net} (L${bl.byteLane})`,
+          limit: bl.maxAllowedSkewPs,
+          beforeVal: m.deltaToDqsPs,
+          afterVal: am?.deltaToDqsPs
+        });
+      }
+    }
+    if (before.addrCmdAudit) {
+      for (const m of before.addrCmdAudit.members) {
+        const am = after?.addrCmdAudit?.members.find((x) => x.net === m.net);
+        rows.push({
+          label: `${m.net} (CA)`,
+          limit: before.addrCmdAudit.maxAllowedSkewPs,
+          beforeVal: m.deltaToClkPs,
+          afterVal: am?.deltaToClkPs
+        });
+      }
+    }
+    if (rows.length === 0)
+      return '<p class="muted">No timing skew entries found.</p>';
+    const maxAbs = Math.max(40, ...rows.map((r) => Math.max(Math.abs(r.beforeVal), Math.abs(r.afterVal ?? 0), r.limit * 1.25)));
+    const rowH = 26;
+    const labelW = 175;
+    const chartW = 540;
+    const totalW = labelW + chartW + 90;
+    const totalH = rows.length * rowH + 36;
+    const centerX = labelW + chartW / 2;
+    const scale = (chartW / 2 - 16) / maxAbs;
+    const lines = [];
+    lines.push(`<svg viewBox="0 0 ${totalW} ${totalH}" class="chart-svg" xmlns="http://www.w3.org/2000/svg">`);
+    lines.push(`<line x1="${centerX}" y1="12" x2="${centerX}" y2="${totalH - 12}" stroke="#64748b" stroke-width="1" />`);
+    lines.push(`<text x="${centerX}" y="10" fill="#94a3b8" font-size="10" text-anchor="middle">0 ps</text>`);
+    rows.forEach((r, idx) => {
+      const y = 24 + idx * rowH;
+      const limPx = r.limit * scale;
+      lines.push(`<rect x="${(centerX - limPx).toFixed(1)}" y="${y - 9}" width="${(limPx * 2).toFixed(1)}" height="18" fill="rgba(34,197,94,0.10)" />`);
+      lines.push(`<text x="${labelW - 8}" y="${y + 4}" fill="#e2e8f0" font-size="11" font-family="monospace" text-anchor="end">${esc(r.label)}</text>`);
+      const drawBar = (val, yOff, h, color) => {
+        const x0 = val >= 0 ? centerX : centerX + val * scale;
+        const w = Math.max(2, Math.abs(val) * scale);
+        lines.push(`<rect x="${x0.toFixed(1)}" y="${(y + yOff).toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="2" fill="${color}" />`);
+      };
+      const beforeColor = Math.abs(r.beforeVal) > r.limit ? "#ef4444" : "#f59e0b";
+      drawBar(r.beforeVal, after ? -7 : -5, after ? 6 : 10, beforeColor);
+      if (r.afterVal !== void 0) {
+        const afterColor = Math.abs(r.afterVal) > r.limit ? "#fb7185" : "#22c55e";
+        drawBar(r.afterVal, 1, 6, afterColor);
+        lines.push(`<text x="${labelW + chartW + 8}" y="${y + 4}" fill="#cbd5e1" font-size="10" font-family="monospace">${r.beforeVal.toFixed(1)} \u2192 ${r.afterVal.toFixed(1)} ps</text>`);
+      } else {
+        lines.push(`<text x="${labelW + chartW + 8}" y="${y + 4}" fill="#cbd5e1" font-size="10" font-family="monospace">${r.beforeVal.toFixed(1)} ps</text>`);
+      }
+    });
+    lines.push("</svg>");
+    return lines.join("\n");
+  }
+  function generateHtmlReport(input) {
+    const { beforeSnapshot, afterSnapshot, beforeAudit, afterAudit, tuningPlan, comparison } = input;
+    const activeAudit = afterAudit ?? beforeAudit;
+    const activeSnapshot = afterSnapshot ?? beforeSnapshot;
+    const badge = (s) => `<span class="badge badge-${s}">${s.toUpperCase()}</span>`;
+    const deltaTag = (val, unit, lowerIsBetter = true) => {
+      const good = lowerIsBetter ? val <= 0 : val >= 0;
+      const sign = val > 0 ? "+" : "";
+      return `<span class="delta ${good ? "delta-good" : "delta-bad"}">${sign}${val.toFixed(1)}${unit}</span>`;
+    };
+    return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>JLC DDR \u5E03\u7EBF\u8C03\u4F18\u62A5\u544A \u2014 ${esc(beforeAudit.projectName)}</title>
+<style>
+  :root {
+    --bg: #0b1120; --panel: #111827; --panel2: #1e293b; --border: #334155;
+    --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8;
+    --pass: #22c55e; --warn: #f59e0b; --fail: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  .container { max-width: 1320px; margin: 0 auto; padding: 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+  h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+  h2 { font-size: 16px; margin: 0 0 12px; color: #e2e8f0; border-left: 3px solid var(--accent); padding-left: 10px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .kpi-label { font-size: 12px; color: var(--muted); }
+  .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; display: flex; align-items: baseline; gap: 8px; }
+  .delta { font-size: 12px; font-weight: 600; padding: 2px 6px; border-radius: 999px; }
+  .delta-good { background: rgba(34,197,94,0.16); color: #4ade80; }
+  .delta-bad { background: rgba(239,68,68,0.16); color: #f87171; }
+  .grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; margin-bottom: 22px; }
+  @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 20px; }
+  .pcb-svg { width: 100%; height: 420px; background: #020617; border-radius: 8px; border: 1px solid #1e293b; }
+  .chart-svg { width: 100%; height: auto; max-height: 440px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #1e293b; text-align: left; }
+  th { color: var(--muted); font-weight: 600; background: #0f172a; position: sticky; top: 0; }
+  tr:hover td { background: rgba(56,189,248,0.05); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .badge-pass { background: rgba(34,197,94,0.18); color: #4ade80; }
+  .badge-warn { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .badge-fail { background: rgba(239,68,68,0.2); color: #f87171; }
+  .badge-info { background: rgba(56,189,248,0.18); color: #38bdf8; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tab-btn { background: var(--panel2); border: 1px solid var(--border); color: var(--text); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .tab-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 700; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>\u26A1 \u5609\u7ACB\u521BEDA DDR \u5E03\u7EBF\u8C03\u4F18\u5206\u6790\u62A5\u544A ${badge(activeAudit.status)}</h1>
+      <div class="meta">\u5DE5\u7A0B\uFF1A<strong>${esc(beforeAudit.projectName)}</strong> &nbsp;|&nbsp; \u534F\u8BAE\u6807\u51C6\uFF1A<strong>${esc(beforeAudit.standard)}</strong> &nbsp;|&nbsp; \u68C0\u6D4B\u62D3\u6251\uFF1A<strong>${esc(beforeAudit.detectedTopology.toUpperCase())}</strong> &nbsp;|&nbsp; \u751F\u6210\u65F6\u95F4\uFF1A${esc(activeAudit.auditedAt)}</div>
+    </div>
+    <div class="meta">Powered by <strong>@jlc-ddr-tuner</strong> (JLCEDA Pro CLI / MCP / Extension)</div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">DDR \u7EFC\u5408\u5065\u5EB7\u8BC4\u5206</div>
+      <div class="kpi-val">${activeAudit.score}<span style="font-size:14px;color:var(--muted)">/100</span>${comparison ? deltaTag(comparison.scoreDelta, "\u5206", false) : ""}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">\u6700\u5927\u5B57\u8282\u7EC4\u5185\u504F\u659C (DQ-DQS)</div>
+      <div class="kpi-val">${activeAudit.summary.worstIntraByteSkewPs} ps${comparison ? deltaTag(comparison.worstIntraByteSkewDeltaPs, " ps", true) : ""}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">\u6700\u5927\u5DEE\u5206\u5BF9\u5185\u504F\u659C (P/N)</div>
+      <div class="kpi-val">${activeAudit.summary.worstDiffSkewPs} ps${comparison ? deltaTag(comparison.worstDiffSkewDeltaPs, " ps", true) : ""}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">\u6700\u5927 ADDR/CMD-CLK \u504F\u659C</div>
+      <div class="kpi-val">${activeAudit.summary.worstAddrCmdSkewPs} ps${comparison ? deltaTag(comparison.worstAddrCmdSkewDeltaPs, " ps", true) : ""}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">\u6700\u5C0F\u7EFC\u5408\u65F6\u5E8F\u88D5\u91CF</div>
+      <div class="kpi-val">${activeAudit.summary.minTimingMarginPs} ps${comparison ? deltaTag(comparison.minTimingMarginDeltaPs, " ps", false) : ""}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">\u8DE8\u5206\u5272 / \u4E32\u6270 / \u539F\u751F DRC</div>
+      <div class="kpi-val">${activeAudit.summary.referencePlaneViolationCount} / ${activeAudit.summary.crosstalkViolationCount} / ${activeAudit.summary.nativeDrcViolationCount}</div>
+    </div>
+  </section>
+
+  <section class="grid-2">
+    <div class="card">
+      <h2>PCB \u62D3\u6251\u3001\u86C7\u5F62\u7ED5\u7EBF\u4E0E SI \u98CE\u9669\u53EF\u89C6\u5316</h2>
+      ${afterSnapshot ? `<div class="tabs"><button class="tab-btn active" onclick="showPcb('after', this)">\u4F18\u5316\u540E PCB\uFF08\u542B\u86C7\u5F62\u7ED5\u7EBF\uFF09</button><button class="tab-btn" onclick="showPcb('before', this)">\u4F18\u5316\u524D\u539F\u59CB PCB</button></div>` : ""}
+      <div id="pcb-after">${renderPcbSvg(activeSnapshot, activeAudit, tuningPlan)}</div>
+      ${afterSnapshot ? `<div id="pcb-before" style="display:none">${renderPcbSvg(beforeSnapshot, beforeAudit)}</div>` : ""}
+      <div class="legend">
+        <span><i class="dot" style="background:#ef4444"></i>Top \u8D70\u7EBF / \u8DE8\u5206\u5272\u544A\u8B66</span>
+        <span><i class="dot" style="background:#3b82f6"></i>Bottom \u8D70\u7EBF</span>
+        <span><i class="dot" style="background:#22c55e"></i>Inner1 / GND \u53C2\u8003\u94DC\u76AE</span>
+        <span><i class="dot" style="background:#22d3ee"></i>\u81EA\u52A8\u751F\u6210 45\xB0 \u86C7\u5F62\u7ED5\u7EBF</span>
+        <span><i class="dot" style="background:#f59e0b"></i>3W/4W \u4E32\u6270\u70ED\u70B9</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>\u65F6\u5E8F\u504F\u659C\u5BF9\u6BD4\uFF08\u4F18\u5316\u524D vs \u4F18\u5316\u540E\uFF0C\u5355\u4F4D ps\uFF09</h2>
+      <div class="legend" style="margin-bottom:8px">
+        <span><i class="dot" style="background:#ef4444"></i>\u4F18\u5316\u524D\u8D85\u9650</span>
+        <span><i class="dot" style="background:#f59e0b"></i>\u4F18\u5316\u524D\u5408\u683C</span>
+        <span><i class="dot" style="background:#22c55e"></i>\u4F18\u5316\u540E\u5408\u683C\uFF08\u7EFF\u533A\u4E3A\u89C4\u8303\u7A97\u53E3\uFF09</span>
+      </div>
+      ${renderSkewChart(beforeAudit, afterAudit)}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>\u7269\u7406\u53E0\u5C42\u4F20\u64AD\u6A21\u578B\uFF08Hammerstad-Jensen / IPC-2141\uFF09</h2>
+    <table>
+      <thead><tr><th>\u5C42 ID</th><th>\u5C42\u540D</th><th>\u4F20\u8F93\u7EBF\u7ED3\u6784</th><th>\u53C2\u8003\u5C42</th><th>\u4ECB\u8D28\u539A H (mil)</th><th>\u4ECB\u7535\u5E38\u6570 \u03B5r / \u03B5eff</th><th>\u4F20\u64AD\u5EF6\u65F6 (ps/mil)</th><th>\u5178\u578B\u7EBF\u5BBD (mil)</th><th>\u4F30\u7B97\u963B\u6297 Z0 (\u03A9)</th></tr></thead>
+      <tbody>
+        ${activeAudit.layerPhysics.map((l) => `<tr>
+          <td class="mono">L${l.layerId}</td>
+          <td>${esc(l.layerName)}</td>
+          <td>${l.structure}</td>
+          <td class="mono">${l.referenceLayerIds.map((r) => `L${r}`).join(", ") || "-"}</td>
+          <td class="mono">${l.dielectricHeightMil}${l.dielectricHeightUpperMil ? ` / ${l.dielectricHeightUpperMil}` : ""}</td>
+          <td class="mono">${l.erBulk} / ${l.erEffective}</td>
+          <td class="mono"><strong>${l.propagationDelayPsPerMil}</strong></td>
+          <td class="mono">${l.nominalWidthMil}</td>
+          <td class="mono">${l.nominalZ0Ohm} \u03A9</td>
+        </tr>`).join("")}
+      </tbody>
+    </table>
+  </section>
+
+  ${tuningPlan ? `<section class="card">
+    <h2>\u81EA\u52A8\u86C7\u5F62\u7ED5\u7EBF\u8C03\u4F18\u95ED\u73AF\u660E\u7EC6\uFF08\u5171\u76EE\u6807 ${tuningPlan.summary.totalNetsTargeted} \u6761\u7F51\u7EDC\uFF0C\u65B0\u589E\u603B\u957F ${tuningPlan.summary.totalAddedLengthMil} mil\uFF09</h2>
+    <table>
+      <thead><tr><th>\u7F51\u7EDC</th><th>\u8C03\u4F18\u76EE\u6807</th><th>\u539F\u5EF6\u65F6 (ps)</th><th>\u76EE\u6807\u5EF6\u65F6 (ps)</th><th>\u9700\u8865 (ps)</th><th>\u5B9E\u9645\u8865\u507F (ps)</th><th>\u6B8B\u4F59\u8BEF\u5DEE (ps)</th><th>\u7ED5\u7EBF\u6CE2\u5CF0/\u5E45\u503C</th><th>\u72B6\u6001</th></tr></thead>
+      <tbody>
+        ${tuningPlan.actions.map((a) => {
+      const bumps = a.replacements.reduce((s, r) => s + r.meanderCount, 0);
+      const amp = a.replacements[0]?.amplitudeMil ?? 0;
+      const st = a.status === "planned" ? "pass" : a.status === "partial" ? "warn" : "fail";
+      return `<tr>
+              <td class="mono"><strong>${esc(a.net)}</strong></td>
+              <td>${esc(a.reason)}</td>
+              <td class="mono">${a.currentDelayPs}</td>
+              <td class="mono">${a.targetDelayPs}</td>
+              <td class="mono">+${a.requiredAddedDelayPs}</td>
+              <td class="mono">+${a.achievedAddedDelayPs}</td>
+              <td class="mono">${a.residualErrorPs}</td>
+              <td class="mono">${bumps} \u5CF0 / ${amp} mil</td>
+              <td>${badge(st)}</td>
+            </tr>`;
+    }).join("")}
+      </tbody>
+    </table>
+  </section>` : ""}
+
+  <section class="card">
+    <h2>\u5408\u89C4\u6838\u67E5\u4E0E SI \u98CE\u9669\u6E05\u5355\uFF08\u5171 ${activeAudit.findings.length} \u9879\uFF09</h2>
+    <table>
+      <thead><tr><th>\u7F16\u53F7</th><th>\u5206\u7C7B</th><th>\u4E25\u91CD\u5EA6</th><th>\u7F51\u7EDC</th><th>\u6807\u9898\u4E0E\u8BE6\u60C5</th><th>\u5DE5\u7A0B\u4F18\u5316\u5EFA\u8BAE</th></tr></thead>
+      <tbody>
+        ${activeAudit.findings.length === 0 ? '<tr><td colspan="6" style="text-align:center;color:#4ade80;padding:18px">\u6240\u6709\u65F6\u5E8F\u3001\u4E32\u6270\u3001\u8DE8\u5206\u5272\u3001\u7AEF\u63A5\u4E0E DRC \u6307\u6807\u5747\u5DF2\u5168\u90E8\u901A\u8FC7\uFF01</td></tr>' : activeAudit.findings.map((f) => `<tr>
+          <td class="mono">${esc(f.id)}</td>
+          <td>${esc(f.category)}</td>
+          <td>${badge(f.severity)}</td>
+          <td class="mono">${esc(f.net ?? "-")}</td>
+          <td><strong>${esc(f.title)}</strong><div class="muted" style="font-size:12px">${esc(f.detail)}</div></td>
+          <td style="font-size:12px">${esc(f.recommendation)}</td>
+        </tr>`).join("")}
+      </tbody>
+    </table>
+  </section>
+</div>
+<script>
+function showPcb(mode, btn) {
+  document.getElementById('pcb-after').style.display = mode === 'after' ? 'block' : 'none';
+  var bef = document.getElementById('pcb-before');
+  if (bef) bef.style.display = mode === 'before' ? 'block' : 'none';
+  document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active');
+}
+<\/script>
+</body>
+</html>`;
+  }
+
+  // src/panelApp.ts
+  var MM_TO_MIL2 = 1 / 0.0254;
+  function polygonToPoints(polyObj) {
+    if (!polyObj) return [];
+    try {
+      if (typeof polyObj.discretize === "function") {
+        const d = polyObj.discretize();
+        if (Array.isArray(d) && d.length >= 3) {
+          if (typeof d[0] === "number") {
+            const pts = [];
+            for (let i = 0; i + 1 < d.length; i += 2) pts.push({ x: d[i], y: d[i + 1] });
+            return pts;
+          }
+          if (Array.isArray(d[0]) && d[0].length >= 2) {
+            return d.map((p) => ({ x: Number(p[0]), y: Number(p[1]) }));
+          }
+          if (typeof d[0] === "object" && d[0] !== null && "x" in d[0]) {
+            return d.map((p) => ({ x: Number(p.x), y: Number(p.y) }));
+          }
+        }
+      }
+    } catch {
+    }
+    try {
+      const src = typeof polyObj.getSource === "function" ? polyObj.getSource() : polyObj;
+      const flat = Array.isArray(src) ? Array.isArray(src[0]) ? src[0] : src : [];
+      if (flat[0] === "R" && flat.length >= 5) {
+        const x = Number(flat[1]);
+        const y = Number(flat[2]);
+        const w = Number(flat[3]);
+        const h = Number(flat[4]);
+        return [
+          { x, y },
+          { x: x + w, y },
+          { x: x + w, y: y + h },
+          { x, y: y + h }
+        ];
+      }
+      const pts = [];
+      let i = 0;
+      while (i < flat.length) {
+        if (typeof flat[i] === "string") {
+          i++;
+          continue;
+        }
+        if (i + 1 < flat.length && typeof flat[i] === "number" && typeof flat[i + 1] === "number") {
+          pts.push({ x: flat[i], y: flat[i + 1] });
+          i += 2;
+        } else {
+          i++;
+        }
+      }
+      return pts;
+    } catch {
+      return [];
+    }
+  }
+  async function extractCurrentPcbSnapshot() {
+    const projectInfo = await eda.dmt_Project.getCurrentProjectInfo().catch(() => null);
+    const pcbInfo = await eda.dmt_Pcb.getCurrentPcbInfo().catch(() => null);
+    let stackup = { layers: [], totalThicknessMil: 62.99 };
+    try {
+      const rawStack = await eda.pcb_Layer.getStackup();
+      if (rawStack && Array.isArray(rawStack.layers) && rawStack.layers.length > 0) {
+        const scale = String(rawStack.unit || "").toLowerCase() === "mm" ? MM_TO_MIL2 : 1;
+        stackup = {
+          totalThicknessMil: Number(((rawStack.totalThickness || 1.6) * scale).toFixed(3)),
+          layers: rawStack.layers.map((l) => ({
+            layerId: Number(l.layerId),
+            layerName: String(l.layerName || `L${l.layerId}`),
+            layerType: String(l.layerType || "SIGNAL"),
+            kind: l.kind === "copper" || l.kind === "dielectric" ? l.kind : "other",
+            material: String(l.material || ""),
+            thicknessMil: Number(((Number(l.thickness) || 0) * scale).toFixed(3)),
+            permittivity: Number(l.permittivity) || 4.2,
+            lossTangent: Number(l.lossTangent) || 0.02,
+            zIndex: Number(l.zIndex) || 0
+          }))
+        };
+      }
+    } catch {
+    }
+    let boardOutline;
+    try {
+      const polys = await eda.pcb_PrimitivePolyline.getAll(void 0, 11);
+      if (Array.isArray(polys) && polys.length > 0) {
+        const pts = polygonToPoints(polys[0].getState_Polygon());
+        if (pts.length >= 3) boardOutline = { points: pts };
+      }
+    } catch {
+    }
+    const tracks = [];
+    const rawLines = await eda.pcb_PrimitiveLine.getAll().catch(() => []);
+    for (const l of rawLines || []) {
+      const layer = Number(l.getState_Layer());
+      if (layer !== 1 && layer !== 2 && !(layer >= 15 && layer <= 44)) continue;
+      tracks.push({
+        id: String(l.getState_PrimitiveId()),
+        net: String(l.getState_Net() || ""),
+        layer,
+        start: { x: Number(l.getState_StartX()), y: Number(l.getState_StartY()) },
+        end: { x: Number(l.getState_EndX()), y: Number(l.getState_EndY()) },
+        width: Number(l.getState_LineWidth()) || 6,
+        locked: Boolean(l.getState_PrimitiveLock())
+      });
+    }
+    const vias = [];
+    const rawVias = await eda.pcb_PrimitiveVia.getAll().catch(() => []);
+    for (const v of rawVias || []) {
+      vias.push({
+        id: String(v.getState_PrimitiveId()),
+        net: String(v.getState_Net() || ""),
+        x: Number(v.getState_X()),
+        y: Number(v.getState_Y()),
+        holeDiameter: Number(v.getState_HoleDiameter()) || 12,
+        diameter: Number(v.getState_Diameter()) || 24,
+        locked: Boolean(v.getState_PrimitiveLock())
+      });
+    }
+    const components = [];
+    const padMap = /* @__PURE__ */ new Map();
+    const rawComps = await eda.pcb_PrimitiveComponent.getAll().catch(() => []);
+    for (const c of rawComps || []) {
+      const cid = String(c.getState_PrimitiveId());
+      const designator = String(c.getState_Designator() || cid);
+      const props = c.getState_OtherProperty?.() || {};
+      components.push({
+        id: cid,
+        designator,
+        name: String(c.getState_Name() || designator),
+        layer: Number(c.getState_Layer()) || 1,
+        x: Number(c.getState_X()) || 0,
+        y: Number(c.getState_Y()) || 0,
+        rotation: Number(c.getState_Rotation()) || 0,
+        value: props.Value ? String(props.Value) : void 0
+      });
+      try {
+        const pins = await c.getAllPins();
+        for (const p of pins || []) {
+          const pid = String(p.getState_PrimitiveId());
+          const shape = p.getState_Pad?.();
+          padMap.set(pid, {
+            id: pid,
+            net: String(p.getState_Net() || ""),
+            layer: Number(p.getState_Layer()) || 1,
+            x: Number(p.getState_X()),
+            y: Number(p.getState_Y()),
+            width: Array.isArray(shape) ? Number(shape[1]) || 24 : 24,
+            height: Array.isArray(shape) ? Number(shape[2]) || 24 : 24,
+            padNumber: String(p.getState_PadNumber?.() || ""),
+            componentId: cid,
+            componentDesignator: designator
+          });
+        }
+      } catch {
+      }
+    }
+    const rawPads = await eda.pcb_PrimitivePad.getAll().catch(() => []);
+    for (const p of rawPads || []) {
+      const pid = String(p.getState_PrimitiveId());
+      if (padMap.has(pid)) continue;
+      const rawNum = String(p.getState_PadNumber?.() || "");
+      const sep = rawNum.indexOf(":");
+      const shape = p.getState_Pad?.();
+      padMap.set(pid, {
+        id: pid,
+        net: String(p.getState_Net() || ""),
+        layer: Number(p.getState_Layer()) || 1,
+        x: Number(p.getState_X()),
+        y: Number(p.getState_Y()),
+        width: Array.isArray(shape) ? Number(shape[1]) || 24 : 24,
+        height: Array.isArray(shape) ? Number(shape[2]) || 24 : 24,
+        padNumber: sep >= 0 ? rawNum.slice(sep + 1) : rawNum,
+        componentDesignator: sep >= 0 ? rawNum.slice(0, sep) : void 0
+      });
+    }
+    const existingDes = new Set(components.map((c) => c.designator));
+    const grouped = /* @__PURE__ */ new Map();
+    for (const pad of padMap.values()) {
+      if (!pad.componentDesignator || existingDes.has(pad.componentDesignator)) continue;
+      const arr = grouped.get(pad.componentDesignator) ?? [];
+      arr.push(pad);
+      grouped.set(pad.componentDesignator, arr);
+    }
+    const metaMap = /* @__PURE__ */ new Map();
+    const rawStrings = await eda.pcb_PrimitiveString.getAll().catch(() => []);
+    for (const s of rawStrings || []) {
+      const txt = String(s.getState_Text?.() || "");
+      const m = txt.match(/^@DDR_COMP:([^=]+)=([^|]+)\|([^|]*)\|?(.*)$/);
+      if (m) metaMap.set(m[1], { role: m[2], name: m[3], value: m[4] || void 0 });
+    }
+    for (const [des, list] of grouped.entries()) {
+      const meta = metaMap.get(des);
+      components.push({
+        id: `vcomp_${des}`,
+        designator: des,
+        name: meta?.name || des,
+        role: meta?.role,
+        value: meta?.value,
+        layer: list[0]?.layer || 1,
+        x: list.reduce((s, p) => s + p.x, 0) / list.length,
+        y: list.reduce((s, p) => s + p.y, 0) / list.length,
+        rotation: 0
+      });
+    }
+    const pours = [];
+    const rawPours = await eda.pcb_PrimitivePour.getAll().catch(() => []);
+    for (const pr of rawPours || []) {
+      const pts = polygonToPoints(pr.getState_ComplexPolygon?.());
+      if (pts.length >= 3) {
+        pours.push({
+          id: String(pr.getState_PrimitiveId()),
+          net: String(pr.getState_Net() || ""),
+          layer: Number(pr.getState_Layer()),
+          name: String(pr.getState_PourName?.() || ""),
+          polygon: { points: pts }
+        });
+      }
+    }
+    const keepouts = [];
+    const rawRegs = await eda.pcb_PrimitiveRegion.getAll().catch(() => []);
+    for (const r of rawRegs || []) {
+      const pts = polygonToPoints(r.getState_ComplexPolygon?.());
+      if (pts.length >= 3) {
+        keepouts.push({
+          id: String(r.getState_PrimitiveId()),
+          layer: Number(r.getState_Layer()),
+          name: String(r.getState_RegionName?.() || ""),
+          ruleTypes: Array.isArray(r.getState_RuleType?.()) ? r.getState_RuleType() : [],
+          polygon: { points: pts }
+        });
+      }
+    }
+    return {
+      projectName: String(projectInfo?.friendlyName || pcbInfo?.name || "JLCEDA-PCB"),
+      boardName: String(pcbInfo?.name || "PCB1"),
+      extractedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      boardOutline,
+      stackup,
+      tracks,
+      vias,
+      pads: [...padMap.values()],
+      components,
+      pours,
+      keepouts
+    };
+  }
+  var state = {};
+  function el(id) {
+    return document.getElementById(id);
+  }
+  function setStatus(msg, kind = "info") {
+    const bar = el("statusBar");
+    bar.textContent = msg;
+    bar.className = `status status-${kind}`;
+  }
+  function getSelectedStandard() {
+    return el("stdSelect").value;
+  }
+  function renderResults() {
+    const report = state.afterAudit ?? state.beforeAudit;
+    if (!report) return;
+    el("kpiScore").textContent = `${report.score}/100`;
+    el("kpiByteSkew").textContent = `${report.summary.worstIntraByteSkewPs} ps`;
+    el("kpiDiffSkew").textContent = `${report.summary.worstDiffSkewPs} ps`;
+    el("kpiSplitXtalk").textContent = `${report.summary.referencePlaneViolationCount} / ${report.summary.crosstalkViolationCount}`;
+    const listEl = el("findingsList");
+    if (report.findings.length === 0) {
+      listEl.innerHTML = `<div class="empty-ok">\u2713 \u6240\u6709 DDR \u65F6\u5E8F\u3001\u4E32\u6270\u3001\u8DE8\u5206\u5272\u4E0E\u7AEF\u63A5\u6838\u67E5\u5168\u90E8\u901A\u8FC7\uFF01</div>`;
+    } else {
+      listEl.innerHTML = report.findings.map(
+        (f, i) => `
+      <div class="finding-card sev-${f.severity}">
+        <div class="finding-head">
+          <span class="tag tag-${f.severity}">${f.severity.toUpperCase()}</span>
+          <strong>${f.title}</strong>
+        </div>
+        <div class="finding-detail">${f.detail}</div>
+        <div class="finding-rec">${f.recommendation}</div>
+        <div class="finding-actions">
+          ${f.net ? `<button class="mini-btn" data-hl-net="${f.net}">\u9AD8\u4EAE\u7F51\u7EDC ${f.net}</button>` : ""}
+          ${f.location ? `<button class="mini-btn" data-nav-x="${f.location.x}" data-nav-y="${f.location.y}">\u5B9A\u4F4D\u5750\u6807 (${f.location.x.toFixed(0)}, ${f.location.y.toFixed(0)})</button>` : ""}
+        </div>
+      </div>`
+      ).join("");
+      listEl.querySelectorAll("[data-hl-net]").forEach((btn) => {
+        btn.onclick = async () => {
+          const net = btn.dataset.hlNet;
+          try {
+            await eda.pcb_Net.unhighlightAllNets();
+            await eda.pcb_Net.highlightNet(net);
+            setStatus(`\u5DF2\u5728\u753B\u5E03\u9AD8\u4EAE\u7F51\u7EDC: ${net}`, "ok");
+          } catch (e) {
+            setStatus(`\u9AD8\u4EAE\u5931\u8D25: ${String(e)}`, "err");
+          }
+        };
+      });
+      listEl.querySelectorAll("[data-nav-x]").forEach((btn) => {
+        btn.onclick = async () => {
+          const x = Number(btn.dataset.navX);
+          const y = Number(btn.dataset.navY);
+          try {
+            await eda.pcb_Document.navigateToCoordinates(x, y);
+            setStatus(`\u5DF2\u5B9A\u4F4D\u5230\u753B\u5E03\u5750\u6807 (${x}, ${y}) mil`, "ok");
+          } catch (e) {
+            setStatus(`\u5B9A\u4F4D\u5931\u8D25: ${String(e)}`, "err");
+          }
+        };
+      });
+    }
+    const planEl = el("planSummary");
+    if (state.plan) {
+      const p = state.plan;
+      const cmpText = state.comparison ? `\u8BC4\u5206 ${state.beforeAudit.score} \u2192 ${state.afterAudit.score} (${state.comparison.scoreDelta >= 0 ? "+" : ""}${state.comparison.scoreDelta}) | \u5B57\u8282\u7EC4\u504F\u659C ${state.beforeAudit.summary.worstIntraByteSkewPs} \u2192 ${state.afterAudit.summary.worstIntraByteSkewPs} ps` : "";
+      planEl.innerHTML = `
+      <div class="plan-box">
+        <div><strong>\u8C03\u4F18\u8BA1\u5212\uFF1A</strong>\u76EE\u6807 ${p.summary.totalNetsTargeted} \u6761\u7F51\u7EDC\uFF08\u5B8C\u5168\u5BF9\u9F50 ${p.summary.fullyTunedNets}\uFF09\uFF0C\u66FF\u6362 ${p.summary.totalTracksReplaced} \u6BB5\uFF0C\u65B0\u589E ${p.summary.totalSegmentsAdded} \u6BB5 45\xB0 \u86C7\u5F62\u8D70\u7EBF\uFF08+${p.summary.totalAddedLengthMil} mil\uFF09</div>
+        <div style="margin-top:4px;color:#4ade80">${cmpText}</div>
+      </div>`;
+    } else {
+      planEl.innerHTML = "";
+    }
+  }
+  async function handleScan() {
+    setStatus("\u6B63\u5728\u63D0\u53D6\u5F53\u524D PCB \u53E0\u5C42\u3001\u8D70\u7EBF\u3001\u8FC7\u5B54\u3001\u710A\u76D8\u4E0E\u53C2\u8003\u5E73\u9762...", "info");
+    try {
+      const snap = await extractCurrentPcbSnapshot();
+      const std = getSelectedStandard();
+      const audit = auditDdrPcb(snap, { standard: std });
+      const plan = planDdrTuning(snap, { standard: std });
+      const simSnap = applyTuningPlanToSnapshot(snap, plan);
+      const simAudit = auditDdrPcb(simSnap, { standard: std });
+      const cmp = compareAuditReports(audit, simAudit);
+      state = {
+        beforeSnapshot: snap,
+        afterSnapshot: void 0,
+        beforeAudit: audit,
+        afterAudit: void 0,
+        plan,
+        comparison: cmp
+      };
+      renderResults();
+      setStatus(
+        `\u626B\u63CF\u5B8C\u6210\uFF1A\u8BC6\u522B ${audit.summary.totalDdrNets} \u6761 DDR \u7F51\u7EDC (${audit.detectedTopology.toUpperCase()})\uFF0C\u7EFC\u5408\u8BC4\u5206 ${audit.score}/100\uFF0C\u53EF\u81EA\u52A8\u8C03\u4F18 ${plan.summary.totalNetsTargeted} \u6761\u7F51\u7EDC`,
+        "ok"
+      );
+    } catch (err) {
+      setStatus(`\u626B\u63CF\u5931\u8D25: ${err instanceof Error ? err.message : String(err)}`, "err");
+    }
+  }
+  async function handleApply() {
+    if (!state.plan || !state.beforeSnapshot) {
+      await handleScan();
+    }
+    if (!state.plan || state.plan.summary.totalTracksReplaced === 0) {
+      setStatus("\u5F53\u524D\u6CA1\u6709\u53EF\u6267\u884C\u7684\u86C7\u5F62\u7ED5\u7EBF\u66FF\u6362\u9879\u3002", "info");
+      return;
+    }
+    setStatus("\u6B63\u5728\u901A\u8FC7\u539F\u5B50\u547D\u4EE4\u7EC4\u5199\u56DE\u86C7\u5F62\u7ED5\u7EBF\u5E76\u540C\u6B65\u5DEE\u5206\u5BF9/\u7B49\u957F\u7EC4\u89C4\u5219...", "info");
+    let groupId = null;
+    try {
+      if (typeof eda.pcb_Document.beginCommandGroup === "function") {
+        const res = await eda.pcb_Document.beginCommandGroup("DDR_TUNER_SERPENTINE_APPLY");
+        groupId = typeof res === "string" ? res : res?.groupId ?? null;
+      }
+      for (const act of state.plan.actions) {
+        for (const rep of act.replacements) {
+          await eda.pcb_PrimitiveLine.delete([rep.removedTrackId]);
+          for (const seg of rep.newSegments) {
+            await eda.pcb_PrimitiveLine.create(
+              rep.net,
+              rep.layer,
+              seg.start.x,
+              seg.start.y,
+              seg.end.x,
+              seg.end.y,
+              rep.lineWidthMil,
+              false
+            );
+          }
+        }
+      }
+      for (const dp of state.plan.edaRuleSync.diffPairsToCreate) {
+        await eda.pcb_Drc.createDifferentialPair(dp.name, dp.positiveNet, dp.negativeNet).catch(() => {
+        });
+      }
+      for (const eq of state.plan.edaRuleSync.equalLengthGroupsToCreate) {
+        await eda.pcb_Drc.createEqualLengthNetGroup(eq.name, eq.nets, { r: 34, g: 211, b: 238, alpha: 1 }).catch(() => {
+        });
+      }
+      if (groupId && typeof eda.pcb_Document.commitCommandGroup === "function") {
+        await eda.pcb_Document.commitCommandGroup(groupId);
+        groupId = null;
+      }
+      const afterSnap = await extractCurrentPcbSnapshot();
+      const afterAudit = auditDdrPcb(afterSnap, { standard: getSelectedStandard() });
+      state.afterSnapshot = afterSnap;
+      state.afterAudit = afterAudit;
+      state.comparison = compareAuditReports(state.beforeAudit, afterAudit);
+      renderResults();
+      setStatus(
+        `\u2713 \u5199\u56DE\u6210\u529F\uFF01\u8BC4\u5206 ${state.beforeAudit.score} \u2192 ${afterAudit.score}\uFF0C\u5B57\u8282\u7EC4\u6700\u5927\u504F\u659C ${state.beforeAudit.summary.worstIntraByteSkewPs} \u2192 ${afterAudit.summary.worstIntraByteSkewPs} ps`,
+        "ok"
+      );
+    } catch (err) {
+      if (groupId && typeof eda.pcb_Document.rollbackCommandGroup === "function") {
+        await eda.pcb_Document.rollbackCommandGroup(groupId).catch(() => {
+        });
+      }
+      setStatus(`\u5199\u56DE\u5931\u8D25\u5DF2\u81EA\u52A8\u56DE\u6EDA: ${err instanceof Error ? err.message : String(err)}`, "err");
+    }
+  }
+  async function handleUndo() {
+    try {
+      await eda.pcb_Document.undoLastCommandGroup();
+      setStatus("\u5DF2\u4E00\u952E\u64A4\u9500\u4E0A\u6B21\u86C7\u5F62\u7ED5\u7EBF\u64CD\u4F5C\uFF0C\u6B63\u5728\u91CD\u65B0\u6838\u67E5...", "ok");
+      await handleScan();
+    } catch (err) {
+      setStatus(`\u64A4\u9500\u5931\u8D25: ${String(err)}`, "err");
+    }
+  }
+  function handleExportHtml() {
+    if (!state.beforeSnapshot || !state.beforeAudit) {
+      setStatus("\u8BF7\u5148\u6267\u884C\u626B\u63CF\u540E\u518D\u5BFC\u51FA\u62A5\u544A\u3002", "err");
+      return;
+    }
+    const html = generateHtmlReport({
+      beforeSnapshot: state.beforeSnapshot,
+      afterSnapshot: state.afterSnapshot,
+      beforeAudit: state.beforeAudit,
+      afterAudit: state.afterAudit,
+      tuningPlan: state.plan,
+      comparison: state.comparison
+    });
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${state.beforeAudit.projectName}-ddr-report.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatus("\u2713 \u5DF2\u5BFC\u51FA\u4EA4\u4E92\u5F0F HTML \u95ED\u73AF\u62A5\u544A", "ok");
+  }
+  window.addEventListener("DOMContentLoaded", () => {
+    el("btnScan").onclick = () => void handleScan();
+    el("btnApply").onclick = () => void handleApply();
+    el("btnUndo").onclick = () => void handleUndo();
+    el("btnExport").onclick = () => handleExportHtml();
+  });
+})();

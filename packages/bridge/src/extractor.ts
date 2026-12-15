@@ -53,15 +53,20 @@ function polygonToPoints(polyObj) {
   }
 }
 
-// Ensure a PCB document is active in the editor
+// Wait for .eprj3 project mount after open --path, then ensure a PCB document is active
 let pcbInfo = null;
 try {
   pcbInfo = await eda.dmt_Pcb.getCurrentPcbInfo();
 } catch {}
 
 if (!pcbInfo) {
-  await eda.dmt_Project.waitForReady(undefined, 30000).catch(() => {});
-  const allPcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+  let allPcbs = [];
+  for (let i = 0; i < 25; i++) {
+    await eda.dmt_Project.waitForReady(undefined, 3000).catch(() => {});
+    allPcbs = (await eda.dmt_Pcb.getAllPcbsInfo().catch(() => [])) || [];
+    if (allPcbs.length > 0) break;
+    await new Promise((r) => eda.sys_Timer.setTimeoutTimer('wait-pcb-' + i, 800, r));
+  }
   if (!allPcbs || allPcbs.length === 0) {
     throw new Error('NO_PCB_DOCUMENT_IN_PROJECT');
   }
@@ -264,7 +269,7 @@ const metaMap = new Map();
 const rawStrings = await eda.pcb_PrimitiveString.getAll().catch(() => []);
 for (const s of rawStrings || []) {
   const txt = String(s.getState_Text?.() || '');
-  const m = txt.match(/^@DDR_COMP:([^=]+)=([^|]+)\|([^|]*)\|?(.*)$/);
+  const m = txt.match(/^@DDR_COMP:([^=]+)=([^|]+)\\|([^|]*)\\|?(.*)$/);
   if (m) {
     metaMap.set(m[1], { role: m[2], name: m[3], value: m[4] || undefined });
   }
@@ -342,35 +347,45 @@ try {
   }
 } catch {}
 
-// 8. Native DRC check
+// 8. Native DRC check via pcb_Drc.check(true, false, true) with 15s race guard
 const existingDrcViolations = [];
 try {
-  const drcRes = await eda.pcb_Drc.checkDetailed({ includeGroups: false });
-  const items = drcRes?.violations || drcRes?.errors || [];
-  for (const v of items) {
-    existingDrcViolations.push({
-      ruleName: String(v.ruleName || v.type || 'DRC'),
-      severity: String(v.severity || 'error').toLowerCase() === 'warning' ? 'warning' : 'error',
-      message: String(v.message || v.description || JSON.stringify(v)),
-      net: v.net ? String(v.net) : undefined,
-      layer: v.layer !== undefined ? Number(v.layer) : undefined,
-      x: v.x !== undefined ? Number(v.x) : undefined,
-      y: v.y !== undefined ? Number(v.y) : undefined,
-    });
-  }
-} catch {
-  try {
-    const fallbackRes = await eda.pcb_Drc.getDrcResult();
-    const items = fallbackRes?.violations || fallbackRes?.errors || [];
-    for (const v of items) {
-      existingDrcViolations.push({
-        ruleName: String(v.ruleName || v.type || 'DRC'),
-        severity: 'error',
-        message: String(v.message || v.description || 'DRC violation'),
-      });
+  const drcPromise = eda.pcb_Drc.check(true, false, true);
+  const timeoutPromise = new Promise((r) => eda.sys_Timer.setTimeoutTimer('drc-guard-' + Math.random(), 15000, () => r(null)));
+  const drcRes = await Promise.race([drcPromise, timeoutPromise]);
+  const flatten = (arr) => {
+    for (const item of arr || []) {
+      if (!item) continue;
+      if (Array.isArray(item.list) && item.list.length > 0) {
+        flatten(item.list);
+      } else if (Array.isArray(item.errors) && item.errors.length > 0) {
+        flatten(item.errors);
+      } else if (Array.isArray(item.children) && item.children.length > 0) {
+        flatten(item.children);
+      } else if (typeof item === 'object') {
+        existingDrcViolations.push({
+          ruleName: String(item.ruleName || item.errorType || item.type || 'DRC'),
+          severity: String(item.severity || 'error').toLowerCase() === 'warning' ? 'warning' : 'error',
+          message:
+            typeof item.message === 'string'
+              ? item.message
+              : typeof item.explanation === 'string'
+                ? item.explanation
+                : typeof item.errorType === 'string'
+                  ? item.errorType
+                  : JSON.stringify(item),
+          net: item.net ? String(item.net) : undefined,
+          layer: Array.isArray(item.layerIds) ? Number(item.layerIds[0]) : item.layer !== undefined ? Number(item.layer) : undefined,
+          x: item.position?.x !== undefined ? Number(item.position.x) : item.x !== undefined ? Number(item.x) : undefined,
+          y: item.position?.y !== undefined ? Number(item.position.y) : item.y !== undefined ? Number(item.y) : undefined,
+        });
+      }
     }
-  } catch {}
-}
+  };
+  if (Array.isArray(drcRes)) {
+    flatten(drcRes);
+  }
+} catch {}
 
 return {
   projectName: String(projectInfo?.friendlyName || projectInfo?.name || pcbInfo?.name || 'JLCEDA-PCB'),

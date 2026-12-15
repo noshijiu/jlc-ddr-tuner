@@ -37,7 +37,7 @@ export function auditReferencePlanes(
     keepoutsByLayer.set(k.layer, arr);
   }
 
-  const violations: ReferencePlaneViolation[] = [];
+  const rawViolations: ReferencePlaneViolation[] = [];
   let idx = 1;
 
   for (const tr of snapshot.tracks) {
@@ -45,7 +45,7 @@ export function auditReferencePlanes(
     if (!cls?.isDdr || cls.groupKind === 'VREF') continue;
 
     const len = tr.isArc && tr.arcLengthMil ? tr.arcLengthMil : dist2D(tr.start, tr.end);
-    if (len < 15) continue;
+    if (len < 10) continue;
 
     const model = layerPhysics.get(tr.layer);
     if (!model || model.referenceLayerIds.length === 0) continue;
@@ -66,7 +66,6 @@ export function auditReferencePlanes(
       ...(keepoutsByLayer.get(12) ?? []),
     ];
 
-    // If the board has pours on at least one reference layer, check coverage along the track
     if (refPours.length === 0 && snapshot.pours.length === 0) {
       continue;
     }
@@ -106,7 +105,7 @@ export function auditReferencePlanes(
     const uncoveredLengthMil = Number((len * uncoveredRatio).toFixed(1));
     const crossedMultiplePours = seenPourIds.size >= 2;
 
-    if (uncoveredLengthMil >= 12 || crossedMultiplePours) {
+    if (uncoveredLengthMil >= 10 || crossedMultiplePours) {
       const midPt =
         uncoveredPoints.length > 0
           ? uncoveredPoints[Math.floor(uncoveredPoints.length / 2)]
@@ -125,7 +124,7 @@ export function auditReferencePlanes(
         uncoveredLengthMil >= 35 ||
         crossedMultiplePours;
 
-      violations.push({
+      rawViolations.push({
         id: `SPLIT-${idx++}`,
         net: tr.net,
         signalLayer: tr.layer,
@@ -148,6 +147,28 @@ export function auditReferencePlanes(
       });
     }
   }
+
+  // Merge multi-segment crossings belonging to the same (net, signalLayer, referenceLayer)
+  const merged = new Map<string, ReferencePlaneViolation>();
+  for (const v of rawViolations) {
+    const key = `${v.net}::${v.signalLayer}::${v.referenceLayer}`;
+    const prev = merged.get(key);
+    if (!prev) {
+      merged.set(key, { ...v });
+    } else {
+      prev.uncoveredLengthMil = Number((prev.uncoveredLengthMil + v.uncoveredLengthMil).toFixed(1));
+      prev.totalTrackLengthMil = Number((prev.totalTrackLengthMil + v.totalTrackLengthMil).toFixed(1));
+      if (v.severity === 'fail') prev.severity = 'fail';
+    }
+  }
+  const violations = [...merged.values()].map((v, i) => ({
+    ...v,
+    id: `SPLIT-${i + 1}`,
+    recommendation:
+      v.reason === 'plane-split'
+        ? `网络 ${v.net}（层 ${v.signalLayer}）在 (${v.crossingPoint.x.toFixed(0)}, ${v.crossingPoint.y.toFixed(0)}) mil 处跨越参考层 ${v.referenceLayer} 的平面分割槽（累计缺口约 ${v.uncoveredLengthMil.toFixed(1)} mil），建议桥接/合并参考地平面或将走线改道避开分割区。`
+        : v.recommendation,
+  }));
 
   violations.sort((a, b) => {
     if (a.severity !== b.severity) return a.severity === 'fail' ? -1 : 1;

@@ -28,7 +28,7 @@ export const DDR_RULE_PROFILES: Record<DdrStandard, DdrRuleProfile> = {
     vttResistorRangeOhm: [33, 56],
     maxVttDistanceFromLastDramMil: 600,
     tuning: {
-      minClearanceMil: 6,
+      minClearanceMil: 7.5,
       meanderPitchMultiplier: 3.0,
       maxAmplitudeMil: 120,
       minAmplitudeMil: 18,
@@ -59,7 +59,7 @@ export const DDR_RULE_PROFILES: Record<DdrStandard, DdrRuleProfile> = {
     vttResistorRangeOhm: [33, 56],
     maxVttDistanceFromLastDramMil: 500,
     tuning: {
-      minClearanceMil: 6,
+      minClearanceMil: 7.5,
       meanderPitchMultiplier: 3.0,
       maxAmplitudeMil: 110,
       minAmplitudeMil: 16,
@@ -90,7 +90,7 @@ export const DDR_RULE_PROFILES: Record<DdrStandard, DdrRuleProfile> = {
     vttResistorRangeOhm: [33, 47],
     maxVttDistanceFromLastDramMil: 400,
     tuning: {
-      minClearanceMil: 5,
+      minClearanceMil: 7.0,
       meanderPitchMultiplier: 3.2,
       maxAmplitudeMil: 95,
       minAmplitudeMil: 14,

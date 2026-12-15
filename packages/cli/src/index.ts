@@ -190,83 +190,111 @@ async function main(): Promise<void> {
   if (command === 'tune') {
     const apply = Boolean(flags.apply);
     const syncRules = !Boolean(flags['no-sync-rules']);
-    const { snapshot, isLiveProject, projectPath } = await resolveSnapshot(positional[0], sessionId);
+    const target = positional[0];
+    const isJsonTarget = Boolean(target && target.toLowerCase().endsWith('.json'));
 
-    const beforeAudit = auditDdrPcb(snapshot, { standard });
-    console.log('--- 优化前核查 ---');
-    printAuditSummary(beforeAudit);
+    let snapshot: PcbSnapshot;
+    let driver: EdaCliDriver | undefined;
+    let activeSessionId: string | undefined = sessionId;
+    let ownedSession = false;
 
-    const plan = planDdrTuning(snapshot, { standard });
-    console.log(
-      `调优方案已生成: 目标网络 ${plan.summary.totalNetsTargeted} 条 (完全对齐 ${plan.summary.fullyTunedNets}, 部分 ${plan.summary.partiallyTunedNets}, 受阻 ${plan.summary.blockedNets}), 替换直线 ${plan.summary.totalTracksReplaced} 段, 新增蛇形线段 ${plan.summary.totalSegmentsAdded} 段, 新增总长 ${plan.summary.totalAddedLengthMil} mil`,
-    );
-
-    let afterSnapshot: PcbSnapshot;
-    let writebackMeta: unknown = undefined;
-
-    if (apply && isLiveProject) {
-      console.log('正在以原子命令组事务性写回嘉立创EDA专业版并执行原生 DRC 复核...');
-      const wb = await applyTuningPlanToLivePcb({
-        plan,
-        sessionId,
-        projectPath,
-        syncRules,
-        saveDoc: true,
-        verifyDrc: true,
-        reExtractAfter: true,
-      });
-      writebackMeta = {
-        appliedTracksDeleted: wb.appliedTracksDeleted,
-        appliedSegmentsCreated: wb.appliedSegmentsCreated,
-        diffPairsCreated: wb.diffPairsCreated,
-        equalLengthGroupsCreated: wb.equalLengthGroupsCreated,
-        saved: wb.saved,
-        postDrcPassed: wb.postDrcPassed,
-        postDrcViolationCount: wb.postDrcViolations.length,
-      };
-      console.log('✓ 实时写回完成:', JSON.stringify(writebackMeta));
-      afterSnapshot = wb.afterSnapshot ?? applyTuningPlanToSnapshot(snapshot, plan);
+    if (isJsonTarget && !sessionId) {
+      snapshot = loadSnapshotFromFile(target!);
     } else {
-      afterSnapshot = applyTuningPlanToSnapshot(snapshot, plan);
-      if (apply && !isLiveProject) {
-        const outSnap = positional[0].replace(/\.json$/i, '.tuned.json');
-        saveSnapshotToFile(outSnap, afterSnapshot);
-        console.log(`✓ 已将调优后快照写入: ${outSnap}`);
-      } else {
-        console.log('(Dry-Run 仿真模式；传入 --apply 可直接写回嘉立创EDA专业版工程)');
+      driver = await EdaCliDriver.create();
+      if (!activeSessionId) {
+        if (!target) {
+          throw new Error('请指定工程路径 (.eprj3 / .epro)、快照路径 (.json)，或传入 --session <id>');
+        }
+        const opened = await driver.openSession(path.resolve(target), true);
+        activeSessionId = opened.sessionId;
+        ownedSession = true;
       }
+      const ext = await extractLivePcbSnapshot({ driver, sessionId: activeSessionId });
+      snapshot = ext.snapshot;
     }
 
-    const afterAudit = auditDdrPcb(afterSnapshot, { standard });
-    const comparison = compareAuditReports(beforeAudit, afterAudit);
+    try {
+      const beforeAudit = auditDdrPcb(snapshot, { standard });
+      console.log('--- 优化前核查 ---');
+      printAuditSummary(beforeAudit);
 
-    console.log('--- 优化后闭环核查 ---');
-    printAuditSummary(afterAudit);
-    console.log(
-      `闭环提升: 评分 ${beforeAudit.score} → ${afterAudit.score} (${comparison.scoreDelta >= 0 ? '+' : ''}${comparison.scoreDelta}), 字节组最大偏斜 ${beforeAudit.summary.worstIntraByteSkewPs} → ${afterAudit.summary.worstIntraByteSkewPs} ps, 差分对最大偏斜 ${beforeAudit.summary.worstDiffSkewPs} → ${afterAudit.summary.worstDiffSkewPs} ps, ADDR/CMD 偏斜 ${beforeAudit.summary.worstAddrCmdSkewPs} → ${afterAudit.summary.worstAddrCmdSkewPs} ps, 最小裕量 ${beforeAudit.summary.minTimingMarginPs} → ${afterAudit.summary.minTimingMarginPs} ps`,
-    );
-
-    if (typeof flags.json === 'string') {
-      fs.mkdirSync(path.dirname(path.resolve(flags.json)), { recursive: true });
-      fs.writeFileSync(
-        flags.json,
-        JSON.stringify({ plan, comparison, writeback: writebackMeta }, null, 2),
-        'utf8',
+      const plan = planDdrTuning(snapshot, { standard });
+      console.log(
+        `调优方案已生成: 目标网络 ${plan.summary.totalNetsTargeted} 条 (完全对齐 ${plan.summary.fullyTunedNets}, 部分 ${plan.summary.partiallyTunedNets}, 受阻 ${plan.summary.blockedNets}), 替换直线 ${plan.summary.totalTracksReplaced} 段, 新增蛇形线段 ${plan.summary.totalSegmentsAdded} 段, 新增总长 ${plan.summary.totalAddedLengthMil} mil`,
       );
-      console.log(`✓ 闭环对比 JSON 已写入: ${flags.json}`);
-    }
-    if (typeof flags.html === 'string') {
-      fs.mkdirSync(path.dirname(path.resolve(flags.html)), { recursive: true });
-      const html = generateHtmlReport({
-        beforeSnapshot: snapshot,
-        afterSnapshot,
-        beforeAudit,
-        afterAudit,
-        tuningPlan: plan,
-        comparison,
-      });
-      fs.writeFileSync(flags.html, html, 'utf8');
-      console.log(`✓ 交互式 HTML 闭环报告已写入: ${flags.html}`);
+
+      let afterSnapshot: PcbSnapshot;
+      let writebackMeta: unknown = undefined;
+
+      if (apply && activeSessionId && driver) {
+        console.log('正在以原子命令组事务性写回嘉立创EDA专业版并执行原生 DRC 复核...');
+        const wb = await applyTuningPlanToLivePcb({
+          plan,
+          driver,
+          sessionId: activeSessionId,
+          syncRules,
+          saveDoc: true,
+          verifyDrc: true,
+          reExtractAfter: true,
+        });
+        writebackMeta = {
+          appliedTracksDeleted: wb.appliedTracksDeleted,
+          appliedSegmentsCreated: wb.appliedSegmentsCreated,
+          diffPairsCreated: wb.diffPairsCreated,
+          equalLengthGroupsCreated: wb.equalLengthGroupsCreated,
+          saved: wb.saved,
+          postDrcPassed: wb.postDrcPassed,
+          postDrcViolationCount: wb.postDrcViolations.length,
+        };
+        console.log('✓ 实时写回完成:', JSON.stringify(writebackMeta));
+        afterSnapshot = wb.afterSnapshot ?? applyTuningPlanToSnapshot(snapshot, plan);
+      } else {
+        afterSnapshot = applyTuningPlanToSnapshot(snapshot, plan);
+        if (apply && isJsonTarget && target) {
+          const outSnap = target.replace(/\.json$/i, '.tuned.json');
+          saveSnapshotToFile(outSnap, afterSnapshot);
+          console.log(`✓ 已将调优后快照写入: ${outSnap}`);
+        } else {
+          console.log('(Dry-Run 仿真模式；传入 --apply 可直接写回嘉立创EDA专业版工程)');
+        }
+      }
+
+      const afterAudit = auditDdrPcb(afterSnapshot, { standard });
+      const comparison = compareAuditReports(beforeAudit, afterAudit);
+
+      console.log('--- 优化后闭环核查 ---');
+      printAuditSummary(afterAudit);
+      console.log(
+        `闭环提升: 评分 ${beforeAudit.score} → ${afterAudit.score} (${comparison.scoreDelta >= 0 ? '+' : ''}${comparison.scoreDelta}), 字节组最大偏斜 ${beforeAudit.summary.worstIntraByteSkewPs} → ${afterAudit.summary.worstIntraByteSkewPs} ps, 差分对最大偏斜 ${beforeAudit.summary.worstDiffSkewPs} → ${afterAudit.summary.worstDiffSkewPs} ps, ADDR/CMD 偏斜 ${beforeAudit.summary.worstAddrCmdSkewPs} → ${afterAudit.summary.worstAddrCmdSkewPs} ps, 最小裕量 ${beforeAudit.summary.minTimingMarginPs} → ${afterAudit.summary.minTimingMarginPs} ps`,
+      );
+
+      if (typeof flags.json === 'string') {
+        fs.mkdirSync(path.dirname(path.resolve(flags.json)), { recursive: true });
+        fs.writeFileSync(
+          flags.json,
+          JSON.stringify({ plan, comparison, writeback: writebackMeta }, null, 2),
+          'utf8',
+        );
+        console.log(`✓ 闭环对比 JSON 已写入: ${flags.json}`);
+      }
+      if (typeof flags.html === 'string') {
+        fs.mkdirSync(path.dirname(path.resolve(flags.html)), { recursive: true });
+        const html = generateHtmlReport({
+          beforeSnapshot: snapshot,
+          afterSnapshot,
+          beforeAudit,
+          afterAudit,
+          tuningPlan: plan,
+          comparison,
+        });
+        fs.writeFileSync(flags.html, html, 'utf8');
+        console.log(`✓ 交互式 HTML 闭环报告已写入: ${flags.html}`);
+      }
+    } finally {
+      if (ownedSession && driver && activeSessionId) {
+        await driver.closeSession(activeSessionId).catch(() => {});
+      }
     }
     return;
   }

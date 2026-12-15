@@ -103,12 +103,38 @@ export function generateChamferedSerpentinePoints(
     pts.push(toWorld(segLen, 0));
   }
 
-  // Deduplicate near-identical consecutive points
-  const cleaned: Point2D[] = [];
+  // Deduplicate near-identical consecutive points AND merge consecutive collinear points
+  // (Prevents JLCEDA Pro's collinear line-merge pass from dropping segments across save/reload!)
+  const deduped: Point2D[] = [];
   for (const p of pts) {
-    if (cleaned.length === 0 || dist2D(cleaned[cleaned.length - 1], p) > 0.1) {
-      cleaned.push(p);
+    if (deduped.length === 0 || dist2D(deduped[deduped.length - 1], p) > 0.25) {
+      deduped.push(p);
     }
+  }
+
+  const cleaned: Point2D[] = [];
+  for (const p of deduped) {
+    while (cleaned.length >= 2) {
+      const a = cleaned[cleaned.length - 2];
+      const b = cleaned[cleaned.length - 1];
+      const v1x = b.x - a.x;
+      const v1y = b.y - a.y;
+      const v2x = p.x - b.x;
+      const v2y = p.y - b.y;
+      const len1 = Math.hypot(v1x, v1y);
+      const len2 = Math.hypot(v2x, v2y);
+      if (len1 > 1e-4 && len2 > 1e-4) {
+        const cross = Math.abs(v1x * v2y - v1y * v2x) / (len1 * len2);
+        const dot = (v1x * v2x + v1y * v2y) / (len1 * len2);
+        // Same direction collinear -> drop intermediate vertex `b`
+        if (cross < 1e-3 && dot > 0.999) {
+          cleaned.pop();
+          continue;
+        }
+      }
+      break;
+    }
+    cleaned.push(p);
   }
 
   let totalLengthMil = 0;

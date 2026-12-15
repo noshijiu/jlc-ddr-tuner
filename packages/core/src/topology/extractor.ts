@@ -594,7 +594,17 @@ export function extractDdrTopologies(snapshot: PcbSnapshot): {
     nominalWidthByLayer.set(layer, ws[Math.floor(ws.length / 2)]);
   }
 
-  const layerPhysics = buildLayerPhysicsModels(snapshot.stackup, nominalWidthByLayer);
+  const observedCopperLayers = [
+    ...new Set([
+      ...snapshot.tracks.map((t) => t.layer),
+      ...snapshot.pours.map((p) => p.layer),
+    ]),
+  ];
+  const layerPhysics = buildLayerPhysicsModels(
+    snapshot.stackup,
+    nominalWidthByLayer,
+    observedCopperLayers,
+  );
 
   // Index primitives by net
   const tracksByNet = new Map<string, PcbTrackSegment[]>();

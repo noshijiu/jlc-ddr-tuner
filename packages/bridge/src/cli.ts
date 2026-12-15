@@ -243,15 +243,21 @@ export class EdaCliDriver {
 
   /**
    * Run async JavaScript inside an active JLCEDA Pro session using `--code-file`.
+   * Embeds `args` inside the code file so large tuning plans never hit OS ENAMETOOLONG limits.
    */
   async invoke<T = unknown>(
     sessionId: string,
     code: string,
     args?: Record<string, unknown>,
-    timeoutMs = 90000,
+    timeoutMs = 120000,
   ): Promise<T> {
     const tmpFile = path.join(os.tmpdir(), `jlc-ddr-invoke-${randomUUID()}.js`);
-    fs.writeFileSync(tmpFile, code, 'utf8');
+    const wrappedCode =
+      args !== undefined
+        ? `const __EMBEDDED_ARGS__ = ${JSON.stringify(args)};\n` +
+          code.replace(/__CLI__\.args/g, '__EMBEDDED_ARGS__')
+        : code;
+    fs.writeFileSync(tmpFile, wrappedCode, 'utf8');
     try {
       const cliArgs = [
         'invoke',
@@ -262,9 +268,6 @@ export class EdaCliDriver {
         '--timeout',
         String(timeoutMs),
       ];
-      if (args !== undefined) {
-        cliArgs.push('--args', JSON.stringify(args));
-      }
 
       const res = await runRawCli(this.client.executable, cliArgs, timeoutMs + 15000);
       const env = parseEnvelope<T>(res.stdout, 'invoke');

@@ -416,11 +416,11 @@ async function handleApply(): Promise<void> {
   }
 
   setStatus('正在通过原子命令组写回蛇形绕线并同步差分对/等长组规则...', 'info');
-  let groupOpen = false;
+  let groupId: string | null = null;
   try {
     if (typeof eda.pcb_Document.beginCommandGroup === 'function') {
-      await eda.pcb_Document.beginCommandGroup('DDR_TUNER_SERPENTINE_APPLY');
-      groupOpen = true;
+      const res = await eda.pcb_Document.beginCommandGroup('DDR_TUNER_SERPENTINE_APPLY');
+      groupId = typeof res === 'string' ? res : res?.groupId ?? null;
     }
 
     for (const act of state.plan.actions) {
@@ -450,9 +450,9 @@ async function handleApply(): Promise<void> {
         .catch(() => {});
     }
 
-    if (groupOpen && typeof eda.pcb_Document.commitCommandGroup === 'function') {
-      await eda.pcb_Document.commitCommandGroup();
-      groupOpen = false;
+    if (groupId && typeof eda.pcb_Document.commitCommandGroup === 'function') {
+      await eda.pcb_Document.commitCommandGroup(groupId);
+      groupId = null;
     }
 
     const afterSnap = await extractCurrentPcbSnapshot();
@@ -466,8 +466,8 @@ async function handleApply(): Promise<void> {
       'ok',
     );
   } catch (err) {
-    if (groupOpen && typeof eda.pcb_Document.rollbackCommandGroup === 'function') {
-      await eda.pcb_Document.rollbackCommandGroup().catch(() => {});
+    if (groupId && typeof eda.pcb_Document.rollbackCommandGroup === 'function') {
+      await eda.pcb_Document.rollbackCommandGroup(groupId).catch(() => {});
     }
     setStatus(`写回失败已自动回滚: ${err instanceof Error ? err.message : String(err)}`, 'err');
   }

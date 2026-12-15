@@ -183,19 +183,48 @@ export function calcViaDelayAndStub(
 export function buildLayerPhysicsModels(
   stackup: PcbStackup,
   nominalWidthByLayer?: Map<number, number>,
+  observedCopperLayers?: number[],
 ): Map<number, LayerPhysicsModel> {
   const sorted = [...stackup.layers].sort((a, b) => a.zIndex - b.zIndex);
   const copperLayers = sorted.filter((l) => l.kind === 'copper');
 
   const models = new Map<number, LayerPhysicsModel>();
-  if (copperLayers.length === 0) {
-    // Fallback default 4-layer JLC stackup (JLC04161H-7628)
-    const fallback: LayerPhysicsModel[] = [
-      buildSingleModel(1, 'TopLayer', 'microstrip', [15], 5.5, undefined, 1.378, 4.2, 6),
-      buildSingleModel(15, 'InnerLayer1', 'stripline', [1, 16], 5.5, 42, 0.689, 4.2, 5),
-      buildSingleModel(16, 'InnerLayer2', 'stripline', [15, 2], 42, 5.5, 0.689, 4.2, 5),
-      buildSingleModel(2, 'BottomLayer', 'microstrip', [16], 5.5, undefined, 1.378, 4.2, 6),
-    ];
+  const hasObservedInner = (observedCopperLayers ?? []).some((id) => id >= 15 && id <= 44);
+  const observedInnerCount = (observedCopperLayers ?? []).filter((id) => id >= 15 && id <= 44).length;
+
+  // Detect unconfigured placeholder dielectric stackups returned by freshly switched 4L/6L JLCEDA Pro boards
+  // (e.g. Top->Inner1 = 59.45 mil default 2L core and Inner1->Inner2 = 0.465 mil placeholder).
+  const dielectricLayers = sorted.filter((l) => l.kind === 'dielectric');
+  const hasPlaceholderDielectric =
+    copperLayers.length >= 4 &&
+    dielectricLayers.some((d) => d.thicknessMil > 0 && d.thicknessMil < 1.5);
+
+  if (
+    copperLayers.length === 0 ||
+    (copperLayers.length <= 2 && hasObservedInner) ||
+    hasPlaceholderDielectric
+  ) {
+    const is6Layer =
+      copperLayers.length >= 6 ||
+      observedInnerCount >= 3 ||
+      (observedCopperLayers ?? []).some((id) => id >= 17);
+    const wTop = nominalWidthByLayer?.get(1) ?? (is6Layer ? 8.5 : 7.0);
+    const wBot = nominalWidthByLayer?.get(2) ?? (is6Layer ? 8.5 : 7.0);
+    const fallback: LayerPhysicsModel[] = is6Layer
+      ? [
+          buildSingleModel(1, 'TopLayer (JLC 6L-3313)', 'microstrip', [15], 3.8, undefined, 1.378, 4.1, wTop),
+          buildSingleModel(15, 'InnerLayer1_GND', 'stripline', [1, 16], 3.8, 5.2, 0.689, 4.1, 5.5),
+          buildSingleModel(16, 'InnerLayer2_SIG', 'stripline', [15, 17], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(16) ?? 6.0),
+          buildSingleModel(17, 'InnerLayer3_GND', 'stripline', [16, 18], 4.5, 5.2, 0.689, 4.1, 5.5),
+          buildSingleModel(18, 'InnerLayer4_PWR', 'stripline', [17, 2], 5.2, 3.8, 0.689, 4.1, 5.5),
+          buildSingleModel(2, 'BottomLayer (JLC 6L-3313)', 'microstrip', [18], 3.8, undefined, 1.378, 4.1, wBot),
+        ]
+      : [
+          buildSingleModel(1, 'TopLayer (JLC 4L-7628)', 'microstrip', [15], 4.5, undefined, 1.378, 4.2, wTop),
+          buildSingleModel(15, 'InnerLayer1_GND', 'stripline', [1, 16], 4.5, 47.0, 0.689, 4.2, 5.5),
+          buildSingleModel(16, 'InnerLayer2_PWR', 'stripline', [15, 2], 47.0, 4.5, 0.689, 4.2, 5.5),
+          buildSingleModel(2, 'BottomLayer (JLC 4L-7628)', 'microstrip', [16], 4.5, undefined, 1.378, 4.2, wBot),
+        ];
     for (const m of fallback) models.set(m.layerId, m);
     return models;
   }
