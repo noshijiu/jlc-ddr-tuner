@@ -1,0 +1,225 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  applyTuningPlanToSnapshot,
+  auditDdrPcb,
+  buildLayerPhysicsModels,
+  calcMicrostrip,
+  calcStripline,
+  classifyDdrNet,
+  compareAuditReports,
+  generateHtmlReport,
+  makeRectPolygon,
+  planDdrTuning,
+  type PcbSnapshot,
+} from '../src/index.js';
+
+function createSyntheticFlyByBoard(): PcbSnapshot {
+  const stackup = {
+    totalThicknessMil: 62.99,
+    layers: [
+      { layerId: 1, layerName: 'TopLayer', layerType: 'SIGNAL', kind: 'copper' as const, material: 'Copper', thicknessMil: 1.38, permittivity: 1, lossTangent: 0, zIndex: 0 },
+      { layerId: 101, layerName: 'Prepreg1', layerType: 'DIELECTRIC', kind: 'dielectric' as const, material: 'FR4-7628', thicknessMil: 4.5, permittivity: 4.2, lossTangent: 0.02, zIndex: 1 },
+      { layerId: 15, layerName: 'InnerLayer1_GND', layerType: 'PLANE', kind: 'copper' as const, material: 'Copper', thicknessMil: 0.69, permittivity: 1, lossTangent: 0, zIndex: 2, planeNet: 'GND' },
+      { layerId: 102, layerName: 'Core', layerType: 'DIELECTRIC', kind: 'dielectric' as const, material: 'FR4-Core', thicknessMil: 47.0, permittivity: 4.3, lossTangent: 0.02, zIndex: 3 },
+      { layerId: 16, layerName: 'InnerLayer2_PWR', layerType: 'PLANE', kind: 'copper' as const, material: 'Copper', thicknessMil: 0.69, permittivity: 1, lossTangent: 0, zIndex: 4, planeNet: 'VDDQ_1V5' },
+      { layerId: 103, layerName: 'Prepreg2', layerType: 'DIELECTRIC', kind: 'dielectric' as const, material: 'FR4-7628', thicknessMil: 4.5, permittivity: 4.2, lossTangent: 0.02, zIndex: 5 },
+      { layerId: 2, layerName: 'BottomLayer', layerType: 'SIGNAL', kind: 'copper' as const, material: 'Copper', thicknessMil: 1.38, permittivity: 1, lossTangent: 0, zIndex: 6 },
+    ],
+  };
+
+  const components = [
+    { id: 'c_soc', designator: 'U1', name: 'STM32MP157_SOC', layer: 1, x: 400, y: 1200, rotation: 0, role: 'controller' as const },
+    { id: 'c_d1', designator: 'U2', name: 'MT41K256M16_DDR3', layer: 1, x: 1600, y: 1500, rotation: 0, role: 'dram' as const },
+    { id: 'c_d2', designator: 'U3', name: 'MT41K256M16_DDR3', layer: 1, x: 2400, y: 1500, rotation: 0, role: 'dram' as const },
+    { id: 'c_r1', designator: 'R1', name: 'RES_39R', value: '39R', layer: 1, x: 2650, y: 1850, rotation: 0, role: 'termination' as const },
+  ];
+
+  const pads = [
+    // Byte lane 0: DQS0_P/N + DQ0..DQ3
+    { id: 'p_soc_dqsp', net: 'DDR_DQS0_P', layer: 1, x: 500, y: 600, width: 20, height: 20, padNumber: 'A1', componentDesignator: 'U1' },
+    { id: 'p_d1_dqsp', net: 'DDR_DQS0_P', layer: 1, x: 1700, y: 600, width: 20, height: 20, padNumber: 'F3', componentDesignator: 'U2' },
+    { id: 'p_soc_dqsn', net: 'DDR_DQS0_N', layer: 1, x: 500, y: 650, width: 20, height: 20, padNumber: 'A2', componentDesignator: 'U1' },
+    { id: 'p_d1_dqsn', net: 'DDR_DQS0_N', layer: 1, x: 1600, y: 650, width: 20, height: 20, padNumber: 'G3', componentDesignator: 'U2' },
+
+    { id: 'p_soc_dq0', net: 'DDR_DQ0', layer: 1, x: 500, y: 800, width: 20, height: 20, padNumber: 'B1', componentDesignator: 'U1' },
+    { id: 'p_d1_dq0', net: 'DDR_DQ0', layer: 1, x: 1450, y: 800, width: 20, height: 20, padNumber: 'E3', componentDesignator: 'U2' },
+    { id: 'p_soc_dq1', net: 'DDR_DQ1', layer: 1, x: 500, y: 950, width: 20, height: 20, padNumber: 'B2', componentDesignator: 'U1' },
+    { id: 'p_d1_dq1', net: 'DDR_DQ1', layer: 1, x: 1420, y: 950, width: 20, height: 20, padNumber: 'F7', componentDesignator: 'U2' },
+
+    // Fly-by CLK_P/N & A0, A1
+    { id: 'p_soc_clkp', net: 'DDR_CLK_P', layer: 1, x: 500, y: 1400, width: 20, height: 20, padNumber: 'C1', componentDesignator: 'U1' },
+    { id: 'p_d1_clkp', net: 'DDR_CLK_P', layer: 1, x: 1600, y: 1400, width: 20, height: 20, padNumber: 'J7', componentDesignator: 'U2' },
+    { id: 'p_d2_clkp', net: 'DDR_CLK_P', layer: 1, x: 2400, y: 1400, width: 20, height: 20, padNumber: 'J7', componentDesignator: 'U3' },
+    { id: 'p_r1_clkp', net: 'DDR_CLK_P', layer: 1, x: 2600, y: 1400, width: 20, height: 20, padNumber: '1', componentDesignator: 'R1' },
+
+    { id: 'p_soc_clkn', net: 'DDR_CLK_N', layer: 1, x: 500, y: 1460, width: 20, height: 20, padNumber: 'C2', componentDesignator: 'U1' },
+    { id: 'p_d1_clkn', net: 'DDR_CLK_N', layer: 1, x: 1600, y: 1460, width: 20, height: 20, padNumber: 'K7', componentDesignator: 'U2' },
+    { id: 'p_d2_clkn', net: 'DDR_CLK_N', layer: 1, x: 2300, y: 1460, width: 20, height: 20, padNumber: 'K7', componentDesignator: 'U3' },
+    { id: 'p_r1_clkn', net: 'DDR_CLK_N', layer: 1, x: 2600, y: 1460, width: 20, height: 20, padNumber: '2', componentDesignator: 'R1' },
+
+    { id: 'p_soc_a0', net: 'DDR_A0', layer: 1, x: 500, y: 1650, width: 20, height: 20, padNumber: 'D1', componentDesignator: 'U1' },
+    { id: 'p_d1_a0', net: 'DDR_A0', layer: 1, x: 1600, y: 1650, width: 20, height: 20, padNumber: 'N3', componentDesignator: 'U2' },
+    { id: 'p_d2_a0', net: 'DDR_A0', layer: 1, x: 2150, y: 1650, width: 20, height: 20, padNumber: 'N3', componentDesignator: 'U3' },
+  ];
+
+  const tracks = [
+    // DQS0_P (1200 mil) vs DQS0_N (1100 mil -> 100 mil / ~15ps intra-pair skew!)
+    { id: 't_dqsp', net: 'DDR_DQS0_P', layer: 1, start: { x: 500, y: 600 }, end: { x: 1700, y: 600 }, width: 6 },
+    { id: 't_dqsn', net: 'DDR_DQS0_N', layer: 1, start: { x: 500, y: 650 }, end: { x: 1600, y: 650 }, width: 6 },
+    // DQ0 (950 mil -> 250 mil shorter than DQS0_P!) & DQ1 (920 mil)
+    { id: 't_dq0', net: 'DDR_DQ0', layer: 1, start: { x: 500, y: 800 }, end: { x: 1450, y: 800 }, width: 6 },
+    { id: 't_dq1', net: 'DDR_DQ1', layer: 1, start: { x: 500, y: 950 }, end: { x: 1420, y: 950 }, width: 6 },
+    // CLK_P (1900 mil + VTT) vs CLK_N (1800 mil -> skew)
+    { id: 't_clkp1', net: 'DDR_CLK_P', layer: 1, start: { x: 500, y: 1400 }, end: { x: 1600, y: 1400 }, width: 6 },
+    { id: 't_clkp2', net: 'DDR_CLK_P', layer: 1, start: { x: 1600, y: 1400 }, end: { x: 2400, y: 1400 }, width: 6 },
+    { id: 't_clkp3', net: 'DDR_CLK_P', layer: 1, start: { x: 2400, y: 1400 }, end: { x: 2600, y: 1400 }, width: 6 },
+    { id: 't_clkn1', net: 'DDR_CLK_N', layer: 1, start: { x: 500, y: 1460 }, end: { x: 1600, y: 1460 }, width: 6 },
+    { id: 't_clkn2', net: 'DDR_CLK_N', layer: 1, start: { x: 1600, y: 1460 }, end: { x: 2300, y: 1460 }, width: 6 },
+    { id: 't_clkn3', net: 'DDR_CLK_N', layer: 1, start: { x: 2300, y: 1460 }, end: { x: 2600, y: 1460 }, width: 6 },
+    // DDR_A0 (1650 mil -> shorter than CLK by 250 mil, AND missing VTT!)
+    { id: 't_a0_1', net: 'DDR_A0', layer: 1, start: { x: 500, y: 1650 }, end: { x: 1600, y: 1650 }, width: 6 },
+    { id: 't_a0_2', net: 'DDR_A0', layer: 1, start: { x: 1600, y: 1650 }, end: { x: 2150, y: 1650 }, width: 6 },
+  ];
+
+  // Reference plane on InnerLayer1 (15) with a deliberate split gap at x = 1100..1180 around y = 1550..1800 (hitting DDR_A0!)
+  const pours = [
+    { id: 'pour_gnd_left', net: 'GND', layer: 15, name: 'GND_MAIN', polygon: makeRectPolygon(100, 100, 1000, 2100) },
+    { id: 'pour_gnd_right', net: 'GND', layer: 15, name: 'GND_RIGHT', polygon: makeRectPolygon(1180, 100, 1720, 2100) },
+  ];
+
+  return {
+    projectName: 'Synthetic-DDR3-FlyBy',
+    extractedAt: new Date().toISOString(),
+    boardOutline: makeRectPolygon(50, 50, 2900, 2200),
+    stackup,
+    tracks,
+    vias: [],
+    pads,
+    components,
+    pours,
+    keepouts: [],
+  };
+}
+
+test('Hammerstad-Jensen microstrip & stripline physical models are within realistic FR4 bounds', () => {
+  const ms = calcMicrostrip(7.5, 4.5, 1.38, 4.2);
+  assert.ok(ms.z0Ohm > 44 && ms.z0Ohm < 58, `Expected ~50 ohm microstrip, got ${ms.z0Ohm}`);
+  assert.ok(ms.delayPsPerMil > 0.14 && ms.delayPsPerMil < 0.175, `Unexpected microstrip delay: ${ms.delayPsPerMil}`);
+
+  const sl = calcStripline(5, 5, 5, 0.7, 4.2);
+  assert.ok(sl.z0Ohm > 40 && sl.z0Ohm < 65, `Expected ~50 ohm stripline, got ${sl.z0Ohm}`);
+  assert.ok(sl.delayPsPerMil > ms.delayPsPerMil, 'Stripline propagation delay should be slower than microstrip');
+});
+
+test('DDR net classifier accurately groups DQ, DQS, DM, CLK, ADDR, CMD, CTRL', () => {
+  assert.equal(classifyDdrNet('DDR3_DQ0').byteLane, 0);
+  assert.equal(classifyDdrNet('DDR3_DQ15').byteLane, 1);
+  assert.equal(classifyDdrNet('DDR4_DQS1_P').groupKind, 'DQS');
+  assert.equal(classifyDdrNet('DDR4_DQS1_P').byteLane, 1);
+  assert.equal(classifyDdrNet('DDR4_DQS1_N').diffPolarity, 'N');
+  assert.equal(classifyDdrNet('DDR_CLK_P').groupKind, 'CLK');
+  assert.equal(classifyDdrNet('DDR_RAS_N').groupKind, 'CMD');
+  assert.equal(classifyDdrNet('DDR_A12').groupKind, 'ADDR');
+  assert.equal(classifyDdrNet('GND').isDdr, false);
+});
+
+test('Full closed-loop audit -> serpentine tuning -> re-audit brings timing skew into compliance', () => {
+  const board = createSyntheticFlyByBoard();
+  const models = buildLayerPhysicsModels(board.stackup);
+  assert.ok(models.has(1) && models.has(15));
+
+  const before = auditDdrPcb(board, { standard: 'DDR3-1600' });
+  assert.equal(before.detectedTopology, 'fly-by');
+  assert.ok(before.summary.timingFailCount >= 3, `Expected initial timing failures, got ${before.summary.timingFailCount}`);
+  assert.ok(before.summary.referencePlaneViolationCount >= 1, 'Expected GND plane split crossing detection');
+  assert.ok(before.terminationFindings.some((f) => f.net === 'DDR_A0' && f.issue === 'missing-vtt'), 'Expected missing VTT on DDR_A0');
+
+  const plan = planDdrTuning(board, { standard: 'DDR3-1600' });
+  assert.ok(plan.actions.length >= 3, 'Expected serpentine tuning actions');
+  assert.ok(plan.edaRuleSync.diffPairsToCreate.length >= 2, 'Expected diff pair sync');
+  assert.ok(plan.edaRuleSync.equalLengthGroupsToCreate.length >= 2, 'Expected equal-length group sync');
+
+  const tunedBoard = applyTuningPlanToSnapshot(board, plan);
+  const after = auditDdrPcb(tunedBoard, { standard: 'DDR3-1600' });
+  const cmp = compareAuditReports(before, after);
+
+  assert.ok(after.summary.worstIntraByteSkewPs < before.summary.worstIntraByteSkewPs, 'Intra-byte skew must decrease');
+  assert.ok(after.summary.worstDiffSkewPs < 3, `Diff skew should be < 3 ps after tuning, got ${after.summary.worstDiffSkewPs}`);
+  assert.ok(after.summary.worstIntraByteSkewPs <= 5, `Intra-byte skew should be <= 5 ps after tuning, got ${after.summary.worstIntraByteSkewPs}`);
+  assert.ok(after.summary.worstAddrCmdSkewPs <= 10, `ADDR/CMD skew should be <= 10 ps after tuning, got ${after.summary.worstAddrCmdSkewPs}`);
+  assert.ok(cmp.scoreDelta > 0, `Health score must improve: before=${before.score}, after=${after.score}`);
+
+  const html = generateHtmlReport({
+    beforeSnapshot: board,
+    afterSnapshot: tunedBoard,
+    beforeAudit: before,
+    afterAudit: after,
+    tuningPlan: plan,
+    comparison: cmp,
+  });
+  assert.ok(html.includes('嘉立创EDA DDR 布线调优分析报告'));
+  assert.ok(html.includes('<svg'));
+});
+
+test('3W/4W crosstalk detector flags tightly coupled parallel DDR nets while ignoring diff pair partners', () => {
+  const board = createSyntheticFlyByBoard();
+  // Add an aggressor DDR_DQ2 running only 4 mil edge-to-edge from DDR_DQ1 for 800 mil
+  board.pads.push(
+    { id: 'p_soc_dq2', net: 'DDR_DQ2', layer: 1, x: 500, y: 960, width: 10, height: 10, padNumber: 'B3', componentDesignator: 'U1' },
+    { id: 'p_d1_dq2', net: 'DDR_DQ2', layer: 1, x: 1420, y: 960, width: 10, height: 10, padNumber: 'G7', componentDesignator: 'U2' },
+  );
+  board.tracks.push({
+    id: 't_dq2',
+    net: 'DDR_DQ2',
+    layer: 1,
+    start: { x: 500, y: 960 }, // center spacing = 10 mil, width = 6 mil -> edge spacing = 4 mil (< 12 mil 3W!)
+    end: { x: 1420, y: 960 },
+    width: 6,
+  });
+  const rep = auditDdrPcb(board, { standard: 'DDR3-1600' });
+  assert.ok(
+    rep.crosstalkViolations.some((v) => v.netA === 'DDR_DQ1' && v.netB === 'DDR_DQ2'),
+    'Expected 3W crosstalk violation between DDR_DQ1 and DDR_DQ2',
+  );
+  assert.ok(
+    !rep.crosstalkViolations.some(
+      (v) =>
+        (v.netA === 'DDR_DQS0_N' && v.netB === 'DDR_DQS0_P') ||
+        (v.netA === 'DDR_CLK_N' && v.netB === 'DDR_CLK_P'),
+    ),
+    'Diff pair partners should not be flagged as crosstalk violations',
+  );
+});
+
+test('T-branch topology detection and asymmetric arm balancing', () => {
+  const board = createSyntheticFlyByBoard();
+  // Replace DDR_A0 with a symmetric-style T-branch whose left arm is 300 mil and right arm is 650 mil
+  board.tracks = board.tracks.filter((t) => t.net !== 'DDR_A0');
+  board.pads = board.pads.filter((p) => p.net !== 'DDR_A0');
+  board.pads.push(
+    { id: 'p_soc_a0', net: 'DDR_A0', layer: 1, x: 500, y: 1750, width: 20, height: 20, padNumber: 'D1', componentDesignator: 'U1' },
+    { id: 'p_d1_a0', net: 'DDR_A0', layer: 1, x: 1400, y: 1550, width: 20, height: 20, padNumber: 'N3', componentDesignator: 'U2' },
+    { id: 'p_d2_a0', net: 'DDR_A0', layer: 1, x: 1400, y: 2150, width: 20, height: 20, padNumber: 'N3', componentDesignator: 'U3' },
+  );
+  board.tracks.push(
+    { id: 't_a0_trunk', net: 'DDR_A0', layer: 1, start: { x: 500, y: 1750 }, end: { x: 1100, y: 1750 }, width: 6 },
+    // Short upper arm: (1100,1750)->(1100,1550)->(1400,1550) = 500 mil
+    { id: 't_a0_arm1a', net: 'DDR_A0', layer: 1, start: { x: 1100, y: 1750 }, end: { x: 1100, y: 1550 }, width: 6 },
+    { id: 't_a0_arm1b', net: 'DDR_A0', layer: 1, start: { x: 1100, y: 1550 }, end: { x: 1400, y: 1550 }, width: 6 },
+    // Longer lower arm: (1100,1750)->(1100,2150)->(1400,2150) = 700 mil (200 mil / ~30ps mismatch)
+    { id: 't_a0_arm2a', net: 'DDR_A0', layer: 1, start: { x: 1100, y: 1750 }, end: { x: 1100, y: 2150 }, width: 6 },
+    { id: 't_a0_arm2b', net: 'DDR_A0', layer: 1, start: { x: 1100, y: 2150 }, end: { x: 1400, y: 2150 }, width: 6 },
+  );
+
+  const before = auditDdrPcb(board, { standard: 'DDR3-1333' });
+  const a0Before = before.netAnalyses.find((n) => n.classification.net === 'DDR_A0')!;
+  assert.equal(a0Before.topology, 't-branch');
+  assert.ok(a0Before.tBranchArmSkewPs > 20, `Expected T-branch arm skew > 20ps, got ${a0Before.tBranchArmSkewPs}`);
+
+  const plan = planDdrTuning(board, { standard: 'DDR3-1333' });
+  const tuned = applyTuningPlanToSnapshot(board, plan);
+  const after = auditDdrPcb(tuned, { standard: 'DDR3-1333' });
+  const a0After = after.netAnalyses.find((n) => n.classification.net === 'DDR_A0')!;
+  assert.ok(a0After.tBranchArmSkewPs < 5, `Expected balanced T-branch arm skew < 5ps, got ${a0After.tBranchArmSkewPs}`);
+});
