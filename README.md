@@ -74,7 +74,7 @@ DDR3 / DDR4 接口频率高、时序窗口极窄，传统人工拉蛇形线或�
 
 | 开源主板来源 | 主控 / 叠层 / 图元规模 | DDR 网络识别率 | 自动蛇形调优与实机闭环表现 |
 | :--- | :--- | :---: | :--- |
-| [**`pinguz97/Zynq-SoM`**](https://github.com/pinguz97/Zynq-SoM) | Xilinx Zynq-7020 · **8 层 DDR3L**<br>7,260 走线 / 941 过孔 / 1,770 焊盘 | **49 / 49 (100%)**<br>含 24 路串联电阻 XNET | **实机写回 + 冷重开复检**：写入 **678 段 45° 倒角蛇形线**（+1,551.2 mil）与 3 组等长组；**Diff Skew `3.50 → 0.43 ps` (-87.7%)**，**Byte Skew `18.26 → 14.66 ps`（全绿 PASS）**，**0 断线焊盘** |
+| [**`pinguz97/Zynq-SoM`**](https://github.com/pinguz97/Zynq-SoM) | Xilinx Zynq-7020 · **8 层 DDR3L**<br>7,260 走线 / 941 过孔 / 1,770 焊盘 | **49 / 49 (100%)**<br>含 24 路串联电阻 XNET | **实机写回 + 冷重开复检**：校准嘉立创 8 层工艺规则后，写入 **678 段 45° 倒角蛇形线**（+1,551.2 mil）与 3 组等长组；**原生 DRC `0 → 0`**，**0 断线**，**Diff Skew `3.50 → 0.43 ps` (-87.7%)**，**Byte Skew `18.26 → 14.66 ps`（PASS）** |
 | [**`Stanlazy/7z010_ddr`**](https://github.com/Stanlazy/7z010_ddr) | Xilinx Zynq-7010 · **4 层 DDR3**<br>2,035 走线 / 164 过孔 / 628 焊盘 | **49 / 49 (100%)**<br>含 `nRAS/nCAS/nWE/nCS` | 区分 `NO_POURS(7)` 禁铺铜区与 `NO_WIRES(5)` 禁布线区，自动写入 +845.2 mil / 243 段，**Byte Skew `31.86 → 25.15 ps`**，**Diff Skew 稳守 `4.20 ps`** |
 | [**`JulianVolodia/voltastream0-kicad`**](https://github.com/JulianVolodia/voltastream0-kicad) | NXP i.MX6ULL · **4 层 DDR3**<br>5,199 走线 / 424 过孔 / 779 焊盘 | **54 / 54 (100%)**<br>含 `DRAM_SDQS/SDCLK/DATA` | 层次化原理图路径全解析 + 差分对原子回滚防退化，自动写入 +526.6 mil / 149 段，**Diff Skew `4.71 → 1.38 ps` (-70.7%)** |
 
