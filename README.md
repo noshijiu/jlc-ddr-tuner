@@ -40,9 +40,9 @@ DDR3 / DDR4 接口频率高、时序窗口极窄，传统人工拉蛇形线或�
 | :--- | :--- | :--- |
 | **物理与算法核心** | `@jlc-ddr-tuner/core` | Hammerstad-Jensen 微带线 / Cohn 偏心带状线阻抗与飞行时间模型、过孔 Z 轴延时与 Stub 谐振、IC 封装 Pin Delay 补偿、DDR3/DDR4 拓扑自动提取（Fly-by / T-Branch / P2P）、5 维 SI/时序核查、动态 2D 障碍物地图 + 45° 倒角自适应蛇形求解器、零依赖交互式 HTML+SVG 报告 |
 | **嘉立创EDA 桥接层** | `@jlc-ddr-tuner/bridge` | 自动检测 `lceda-pro` / `easyeda-pro` CLI，全量提取叠层/导线/圆弧/过孔/焊盘/覆铜/禁布区/DRC，`beginCommandGroup / commitCommandGroup / rollbackCommandGroup` 原子事务写回 + 覆铜重建 + 基准工程生成 |
-| **命令行 & CI 工具** | `@jlc-ddr-tuner/cli` (`ddr-tuner`) | `doctor`、`profiles`、`audit`、`tune (--apply)`、`ci-check`、`benchmark-gen`，支持 `--pin-delays` 与 `--rules` 自定义覆盖 |
-| **MCP Server** | `@jlc-ddr-tuner/mcp` (`ddr-tuner-mcp`) | 标准 `stdio` MCP 服务，暴露 6 个工具供 Claude Code / Cursor / Antigravity / QwenCode 等 AI Agent 直接调用 |
-| **原生 EDA 扩展插件** | [`releases/jlc-ddr-tuner.eext`](releases/jlc-ddr-tuner.eext) | 嘉立创EDA专业版内嵌侧边栏面板：一键扫描、点击网络画布高亮、点击跨分割/串扰坐标一键跳转、原子蛇形绕线写回、一键撤销与导出 HTML 报告 |
+| **命令行 & CI 工具** | `@jlc-ddr-tuner/cli` (`ddr-tuner`) | `doctor`、`profiles`、`calibrate-drc`、`audit`、`tune (--apply)`、`ci-check`、`benchmark-gen`，支持 `--pin-delays` 与 `--rules` 自定义覆盖 |
+| **MCP Server** | `@jlc-ddr-tuner/mcp` (`ddr-tuner-mcp`) | 标准 `stdio` MCP 服务，暴露 **7 个工具**（含 `ddr_calibrate_drc`）供 Claude Code / Cursor / Antigravity / QwenCode 等 AI Agent 直接调用 |
+| **原生 EDA 扩展插件** | [`releases/jlc-ddr-tuner.eext`](releases/jlc-ddr-tuner.eext) | 嘉立创EDA专业版内嵌侧边栏面板：一键校准 4/6/8 层 HDI 工艺 DRC、一键扫描、点击网络画布高亮、点击跨分割/串扰坐标一键跳转、原子蛇形绕线写回、一键撤销与导出 HTML 报告 |
 
 详细算法原理与公式见 [`docs/architecture.md`](docs/architecture.md)，演示脚本见 [`docs/demo-guide.md`](docs/demo-guide.md)。
 
@@ -68,23 +68,26 @@ DDR3 / DDR4 接口频率高、时序窗口极窄，传统人工拉蛇形线或�
 
 ---
 
-## 真实第三方开源 DDR3 主板实测验证（KiCad → 嘉立创EDA专业版直导）
+## 真实第三方开源 DDR3/DDR4 主板实测验证（5 套跨平台开源硬件）
 
-为检验算法在真实量产级高密 BGA 主板上的鲁棒性，我们直接从 GitHub 拉取了 **3 套不同芯片平台与叠层的真实开源 DDR3 工程**，经嘉立创EDA专业版 `SYS_FileManager.importProjectByProjectFile` 导入转换为 `.eprj3` 后进行了全量实测与算法强化：
+为检验算法在真实量产级高密 BGA 主板上的鲁棒性，我们直接从 GitHub 拉取了 **5 套不同芯片平台、叠层与协议的真实开源硬件工程**（4 套经嘉立创EDA专业版 `SYS_FileManager.importProjectByProjectFile` 直导 `.eprj3` 实机闭环，1 套 67.6 MB 数据中心级 DDR4 RDIMM 做全网名压测）：
 
-| 开源主板来源 | 主控 / 叠层 / 图元规模 | DDR 网络识别率 | 自动蛇形调优与实机闭环表现 |
+| 开源主板来源 | 主控 / 叠层 / 图元规模 | 内存网络识别 | 实机闭环 / 压测表现 |
 | :--- | :--- | :---: | :--- |
-| [**`pinguz97/Zynq-SoM`**](https://github.com/pinguz97/Zynq-SoM) | Xilinx Zynq-7020 · **8 层 DDR3L**<br>7,260 走线 / 941 过孔 / 1,770 焊盘 | **49 / 49 (100%)**<br>含 24 路串联电阻 XNET | **实机写回 + 冷重开复检**：经 `calibrate-drc` 校准 8 层工艺后，写入 **640 段 45° 倒角蛇形线**（15/18 网，+1,591.2 mil）与 3 组等长组；**原生 DRC `0 → 0`**，**0 断线**，**Diff Skew `3.50 → 0.43 ps` (-87.7%)**，**Byte Skew `18.26 → 14.66 ps`（PASS）** |
+| [**`pinguz97/Zynq-SoM`**](https://github.com/pinguz97/Zynq-SoM) | Xilinx Zynq-7020 · **8 层 DDR3L**<br>7,260 走线 / 941 过孔 / 1,770 焊盘 | **49 / 49 (100%)**<br>含 24 路串联电阻 XNET | **实机写回 + 冷重开复检**：经 `calibrate-drc` 校准 8 层工艺后，写入 **640 段 45° 倒角蛇形线**（15/18 网，+1,591.2 mil）与 3 组等长组；**评分 `35 → 46`**，**原生 DRC `0 → 0`**，**0 断线**，**Diff Skew `3.50 → 0.43 ps` (-87.7%)**，**Byte Skew `18.26 → 14.66 ps`（PASS）** |
 | [**`Stanlazy/7z010_ddr`**](https://github.com/Stanlazy/7z010_ddr) | Xilinx Zynq-7010 · **4 层 DDR3**<br>2,035 走线 / 164 过孔 / 628 焊盘 | **49 / 49 (100%)**<br>含 `nRAS/nCAS/nWE/nCS` | **实机写回 + 冷重开复检**：沿线多窗口滑动避障写入 **422 段蛇形线**（19 段直线，+1,278.9 mil）+ `1 差分对 / 3 等长组`；**原生 DRC `28 → 28`（+0 新增违规！）**，**0 断线**，**Diff Skew `4.20 → 2.52 ps` (-40%)**，**Byte Skew `31.86 → 25.15 ps`** |
 | [**`JulianVolodia/voltastream0-kicad`**](https://github.com/JulianVolodia/voltastream0-kicad) | NXP i.MX6ULL · **4 层 DDR3**<br>5,199 走线 / 424 过孔 / 779 焊盘 | **54 / 54 (100%)**<br>含 `DRAM_SDQS/SDCLK/DATA` | **实机写回 + 冷重开复检**：校准 4 层工艺后写入 **198 段蛇形线**（15 段直线，+839.4 mil）；**间距/物理原生 DRC `1 → 1`（+0 新增间距违规）**，**0 断线**，**Diff Skew `4.71 → 1.38 ps` (-70.7%)** |
+| [**`intergalaktik/ulx4m`**](https://github.com/intergalaktik/ulx4m) | Lattice ECP5 FPGA<br>8,462 走线 / 700 过孔 / 1,177 焊盘 | **39 / 39 (100%)**<br>0 误报（过滤 49 路高速时钟） | **实机直导 + `calibrate-drc` 压测**：一条命令将导入原生 DRC 从 **`6,217 → 91` (-98.5%)**，精准隔离 HDMI / PCIe / SerDes / RGMII 时钟 |
+| [**`antmicro/rdimm-ddr4-tester`**](https://github.com/antmicro/rdimm-ddr4-tester) | Google/Antmicro Kintex-7 · **DDR4 RDIMM**<br>67.6 MB · 919 条网络 | **72 DQ/CB + 36 DQS + 4 CLK**<br>含 ECC / `A10\AP` / `PARITY` | 全网名压测验证 JEDEC DDR4 复用引脚（`A10\AP`、`A12\~{BC}`、`CKE1\NC`、`ODT1\NC`）、ECC 校验位 `CB0..7`（Byte Lane 8）及上下文裸 `A0..A17` 自动提升 |
 
-通过上述 3 套真实主板实战打磨，核心引擎与桥接层已原生具备以下生产级特性：
-- **跨厂商/层次化网络识别**：自动剥离 `/Sheet/` 层次前缀、归一化 KiCad 上划线 `~{RAS}`、识别 `nRAS/nCS`、NXP `DRAM_SDQS*/DATA*`、Xilinx `DDR_CK_E`，并依 JEDEC 规范排除异步 `RESET#` 不参与同步时钟等长约束。
+通过上述 5 套真实主板实战打磨，核心引擎、桥接层、MCP 与插件已原生具备以下生产级特性：
+- **跨厂商/层次化/DDR4 RDIMM 网络识别**：自动剥离 `/Sheet/` 层次前缀、归一化 KiCad 上划线 `~{RAS}` 与 DDR4 复用后缀（`\AP`/`\~{BC}`/`\NC`）、识别 `nRAS/nCS`、NXP `DRAM_SDQS*/DATA*`、Xilinx `DDR_CK_E`、ECC `CB0..7` 与上下文裸 `A0..A17`，并依 JEDEC 规范排除异步 `RESET#` 与非 DDR 高速时钟。
 - **串联端接电阻 XNET 自动跨接**：自动探测 2-pin 串联阻尼电阻（如 `U2 → DDR_A0 → R53 → DDR_A0_T → U1`），合并全链路飞行时间并在不破坏网络名的前提下支持任意半段蛇形绕线。
-- **8 层嘉立创叠层回退与区域规则精准区分**：补齐 4L/6L/8L 嘉立创标准叠层模型；精准区分 `EPCB_PrimitiveRegionRuleType.NO_WIRES(5)` 与 `NO_POURS(7)`/`NO_INNER_ELECTRICAL_LAYERS(8)`。
+- **精确共线碎段链融合 & 多窗口滑动避障**：将 KiCad/AD 导入的 `< 35 mil` 严格共线短碎段融合为整段直线，配合沿线多窗口滑动偏移与紧凑节距搜索，在高密 BGA 区域实现零偏移、零碰撞绕线。
+- **8 层嘉立创 `JLC08161H-3313` 叠层模型 & 区域规则精准区分**：补齐 4L/6L/8L 嘉立创标准非对称叠层模型；精准区分 `EPCB_PrimitiveRegionRuleType.NO_WIRES(5)` 与 `NO_POURS(7)`/`NO_INNER_ELECTRICAL_LAYERS(8)`。
 - **差分对原子抬升回滚 & BGA 引出段零误杀**：差分对单侧受阻时自动回滚抬升、退化为纯对内去偏斜，绝不恶化差分 Skew；原始 BGA 逃逸直线段免受既有间距误拒。
 - **共线相邻线段无缝融合 & 按层精准覆铜重建**：写回时自动合并同网络同层同宽的共线相邻线段，彻底规避嘉立创EDA底层共线合并丢段；按板框有无智能切换全板/按层覆铜重建，确保冷重开 100% 不断线、不误伤外层铜皮。
-- **一键嘉立创多层板 DRC 工艺校准 (`ddr-tuner calibrate-drc`)**：针对 KiCad/Altium 导入后继承 2 层板粗规则导致上万条误报的痛点，一键将过孔孔径/焊盘、线宽与安全间距矩阵校准至嘉立创 4/6/8 层 HDI 工艺。
+- **三端一致的一键嘉立创多层板 DRC 工艺校准**：CLI (`ddr-tuner calibrate-drc`)、MCP (`ddr_calibrate_drc`) 与原生 `.eext` 面板同步支持一键校准 4/6/8 层 HDI 过孔/线宽/间距规则。
 
 ---
 
