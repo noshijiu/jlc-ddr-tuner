@@ -16,10 +16,12 @@ import {
 } from '@jlc-ddr-tuner/core';
 import {
   applyTuningPlanToLivePcb,
+  calibrateJlcDrcRules,
   detectEdaClient,
   EdaCliDriver,
   extractLivePcbSnapshot,
   loadSnapshotFromFile,
+  type JlcProcessTier,
 } from '@jlc-ddr-tuner/bridge';
 
 const standardEnum = z.enum(['DDR3-1333', 'DDR3-1600', 'DDR4-2400', 'DDR4-3200']);
@@ -288,6 +290,33 @@ server.tool(
         {
           type: 'text',
           text: JSON.stringify({ ok: true, outputHtmlPath: absOut, bytes: Buffer.byteLength(html, 'utf8') }, null, 2),
+        },
+      ],
+    };
+  },
+);
+
+server.tool(
+  'ddr_calibrate_drc',
+  'Calibrate a JLCEDA Pro PCB native DRC rule configuration (via drill/outer pad, min track width, safe spacing matrix, and hole clearance) to JLCPCB 4/6/8-layer HDI manufacturing specs to eliminate coarse 2-layer import false positives.',
+  {
+    projectPath: z.string().optional().describe('Absolute path to .eprj3 or .epro project'),
+    sessionId: z.string().optional().describe('Active JLCEDA Pro CLI session ID'),
+    tier: z.enum(['4layer-hdi', '6layer-hdi', '8layer-hdi']).default('6layer-hdi').describe('Target JLCPCB multilayer HDI capability tier'),
+    saveDoc: z.boolean().default(true).describe('Save PCB document after overwriting DRC rules'),
+  },
+  async ({ projectPath, sessionId, tier, saveDoc }) => {
+    const result = await calibrateJlcDrcRules({
+      projectPath,
+      sessionId,
+      tier: tier as JlcProcessTier,
+      saveDoc,
+    });
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(result, null, 2),
         },
       ],
     };

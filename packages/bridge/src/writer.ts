@@ -52,7 +52,10 @@ let eqGroupsCreated = 0;
 const allExistingLines = await eda.pcb_PrimitiveLine.getAll().catch(() => []);
 const plannedDeleteIds = new Set();
 for (const action of plan.actions || []) {
-  for (const rep of action.replacements || []) plannedDeleteIds.add(rep.removedTrackId);
+  for (const rep of action.replacements || []) {
+    plannedDeleteIds.add(rep.removedTrackId);
+    for (const extraId of rep.additionalRemovedTrackIds || []) plannedDeleteIds.add(extraId);
+  }
 }
 const existingByNetLayer = new Map();
 for (const l of allExistingLines || []) {
@@ -94,11 +97,12 @@ try {
 
   for (const action of plan.actions || []) {
     for (const rep of action.replacements || []) {
-      const delOk = await eda.pcb_PrimitiveLine.delete([rep.removedTrackId]);
+      const toDelete = [rep.removedTrackId, ...(rep.additionalRemovedTrackIds || [])];
+      const delOk = await eda.pcb_PrimitiveLine.delete(toDelete);
       if (!delOk) {
-        throw new Error('Failed to delete original track: ' + rep.removedTrackId);
+        throw new Error('Failed to delete original track(s): ' + toDelete.join(','));
       }
-      deletedCount++;
+      deletedCount += toDelete.length;
 
       const segs = (rep.newSegments || []).map((s) => ({
         start: { x: s.start.x, y: s.start.y },

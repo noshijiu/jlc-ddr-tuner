@@ -308,3 +308,52 @@ test('Real-world vendor net naming, hierarchical paths, series-resistor XNET bri
   const plan = planDdrTuning(board, { standard: 'DDR3-1600' });
   assert.ok(plan.summary.fullyTunedNets >= 2, 'NO_POURS keepout [7] must not block DDR serpentine tuning');
 });
+
+test('DDR4 RDIMM multiplexed pins, ECC CB0..7, bare A0..A17 promotion, and collinear straight-chain fusion', () => {
+  // 1. DDR4 RDIMM naming (Antmicro/Google data-center RDIMM conventions)
+  assert.equal(classifyDdrNet('CB0').groupKind, 'DQ');
+  assert.equal(classifyDdrNet('CB7').byteLane, 8);
+  assert.equal(classifyDdrNet('PARITY').groupKind, 'CMD');
+  assert.equal(classifyDdrNet('CKE1\\NC').groupKind, 'CTRL');
+  assert.equal(classifyDdrNet('ODT1\\NC').groupKind, 'CTRL');
+  assert.equal(classifyDdrNet('DDR4_A10\\AP').groupKind, 'ADDR');
+  assert.equal(classifyDdrNet('DDR4_A12\\~{BC}').groupKind, 'ADDR');
+  assert.equal(classifyDdrNet('QSPI_DQ0').isDdr, false);
+  assert.equal(classifyDdrNet('HDMI0_CLK_P').isDdr, false);
+  assert.equal(classifyDdrNet('PCIe_CLK_N').isDdr, false);
+
+  // 2. Fragmented collinear track chain fusion (split DDR_DQ0's straight 800 mil run into 25-mil fragments!)
+  const board = createSyntheticFlyByBoard();
+  const dq0Orig = board.tracks.find((t) => t.net === 'DDR_DQ0')!;
+  board.tracks = board.tracks.filter((t) => t.id !== dq0Orig.id);
+  const segCount = 30; // ~30 mil fragments each (below the 35 mil single-segment threshold!)
+  for (let i = 0; i < segCount; i++) {
+    const t0 = i / segCount;
+    const t1 = (i + 1) / segCount;
+    board.tracks.push({
+      id: `frag_dq0_${i}`,
+      net: 'DDR_DQ0',
+      layer: dq0Orig.layer,
+      start: {
+        x: dq0Orig.start.x + (dq0Orig.end.x - dq0Orig.start.x) * t0,
+        y: dq0Orig.start.y + (dq0Orig.end.y - dq0Orig.start.y) * t0,
+      },
+      end: {
+        x: dq0Orig.start.x + (dq0Orig.end.x - dq0Orig.start.x) * t1,
+        y: dq0Orig.start.y + (dq0Orig.end.y - dq0Orig.start.y) * t1,
+      },
+      width: dq0Orig.width,
+    });
+  }
+
+  const plan = planDdrTuning(board, { standard: 'DDR3-1600' });
+  const dq0Action = plan.actions.find((a) => a.net === 'DDR_DQ0');
+  assert.ok(dq0Action && dq0Action.status === 'planned', 'Fragmented collinear DDR_DQ0 chain must fuse and tune cleanly');
+  assert.ok(
+    (dq0Action.replacements[0].additionalRemovedTrackIds?.length ?? 0) >= 10,
+    'Replacement must record fused collinear sub-segment IDs',
+  );
+
+  const after = auditDdrPcb(applyTuningPlanToSnapshot(board, plan), { standard: 'DDR3-1600' });
+  assert.ok(after.summary.worstIntraByteSkewPs <= 5, `Fused chain tuned skew should be <= 5 ps, got ${after.summary.worstIntraByteSkewPs}`);
+});

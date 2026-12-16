@@ -135,11 +135,15 @@ export class LayerObstacleMap {
     segments: Array<{ start: Point2D; end: Point2D }>,
     lineWidth: number,
     minClearanceMil: number,
-    ignoredTrackId?: string,
+    ignoredTrackIds?: string | Set<string>,
     originalTrack?: { start: Point2D; end: Point2D },
   ): boolean {
     const hw = lineWidth / 2;
     const layerSegs = this.segmentsByLayer.get(layer) ?? [];
+    const ignoredSet =
+      typeof ignoredTrackIds === 'string'
+        ? new Set([ignoredTrackIds])
+        : ignoredTrackIds;
 
     const isUnchangedBaselineStub = (seg: { start: Point2D; end: Point2D }): boolean => {
       if (!originalTrack) return false;
@@ -221,7 +225,7 @@ export class LayerObstacleMap {
 
       // 4. Check existing tracks on the same layer
       for (const obs of layerSegs) {
-        if (obs.id === ignoredTrackId) continue;
+        if (ignoredSet?.has(obs.id)) continue;
         if (obs.net === net) {
           // For same-net tracks, allow touching at the original start/end endpoints of the replaced track,
           // otherwise keep at least 1.5 * lineWidth separation so meanders don't short back onto other segments of the net

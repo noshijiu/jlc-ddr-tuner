@@ -73,7 +73,7 @@ export const CALIBRATE_JLC_DRC_JS = `
 const { limits, saveDoc, rebuildPours } = __CLI__.args;
 
 let pcbInfo = null;
-for (let attempt = 0; attempt < 25; attempt++) {
+for (let attempt = 0; attempt < 40; attempt++) {
   try {
     pcbInfo = await eda.dmt_Pcb.getCurrentPcbInfo();
     if (pcbInfo && pcbInfo.uuid) break;
@@ -83,30 +83,45 @@ for (let attempt = 0; attempt < 25; attempt++) {
     if (allPcbs && allPcbs.length > 0) {
       const tabId = await eda.dmt_EditorControl.openDocument(allPcbs[0].uuid);
       if (tabId) await eda.dmt_EditorControl.waitForDocumentReady(tabId, 30000).catch(() => {});
+      await new Promise((r) => eda.sys_Timer.setTimeoutTimer('wait-cal-canvas-' + attempt, 1000, r));
       pcbInfo = allPcbs[0];
       break;
     }
   } catch {}
-  await new Promise((r) => eda.sys_Timer.setTimeoutTimer('wait-cal-' + attempt, 400, r));
+  await new Promise((r) => eda.sys_Timer.setTimeoutTimer('wait-cal-' + attempt, 500, r));
+}
+if (!pcbInfo) {
+  throw new Error('NO_PCB_DOCUMENT_IN_PROJECT');
 }
 
 const countDrc = async () => {
-  const drcPromise = eda.pcb_Drc.check(true, false, true);
-  const timeoutPromise = new Promise((r) => eda.sys_Timer.setTimeoutTimer('drc-cal-guard-' + Math.random(), 20000, () => r(null)));
-  const drc = await Promise.race([drcPromise, timeoutPromise]);
-  if (!Array.isArray(drc)) return 0;
-  let total = 0;
-  const walk = (arr) => {
-    for (const item of arr || []) {
-      if (!item) continue;
-      if (Array.isArray(item.list) && item.list.length > 0) walk(item.list);
-      else if (Array.isArray(item.errors) && item.errors.length > 0) walk(item.errors);
-      else if (Array.isArray(item.children) && item.children.length > 0) walk(item.children);
-      else if (typeof item === 'object') total++;
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      const drcPromise = eda.pcb_Drc.check(true, false, true);
+      const timeoutPromise = new Promise((r) => eda.sys_Timer.setTimeoutTimer('drc-cal-guard-' + Math.random(), 25000, () => r(null)));
+      const drc = await Promise.race([drcPromise, timeoutPromise]);
+      if (!Array.isArray(drc)) return 0;
+      let total = 0;
+      const walk = (arr) => {
+        for (const item of arr || []) {
+          if (!item) continue;
+          if (Array.isArray(item.list) && item.list.length > 0) walk(item.list);
+          else if (Array.isArray(item.errors) && item.errors.length > 0) walk(item.errors);
+          else if (Array.isArray(item.children) && item.children.length > 0) walk(item.children);
+          else if (typeof item === 'object') total++;
+        }
+      };
+      walk(drc);
+      return total;
+    } catch (e) {
+      if (tries === 0) {
+        await new Promise((r) => eda.sys_Timer.setTimeoutTimer('retry-cal-drc-' + Math.random(), 1200, r));
+        continue;
+      }
+      throw e;
     }
-  };
-  walk(drc);
-  return total;
+  }
+  return 0;
 };
 
 const beforeDrcCount = await countDrc();

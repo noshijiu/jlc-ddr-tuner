@@ -14,6 +14,8 @@ export interface SerpentineCandidateOptions {
   targetAddedLengthMil: number;
   profile: DdrRuleProfile;
   layerModel?: LayerPhysicsModel;
+  /** Additional collinear sub-segment IDs fused into `track` that should be ignored during collision check */
+  ignoredTrackIds?: Set<string>;
 }
 
 /**
@@ -315,7 +317,7 @@ export function solveSerpentineForTrack(
                 segments,
                 lineW,
                 tier.clearanceMil,
-                track.id,
+                options.ignoredTrackIds ?? track.id,
                 { start: track.start, end: track.end },
               );
               if (!clear) continue;

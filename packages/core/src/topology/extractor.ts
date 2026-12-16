@@ -35,15 +35,17 @@ export function classifyDdrNet(rawNet: string): NetClassification {
   const leafRaw = slashIdx >= 0 ? net.slice(slashIdx + 1) : net;
   const sheetHasDdrContext = /(DDR[2345]?|LPDDR[345]?X?|DRAM\d*|SDRAM)/i.test(sheetPath);
 
-  // Normalize KiCad overbar syntax "~{RAS}" -> "RAS_N", "~{CS}" -> "CS_N", etc.
-  const leafNorm = leafRaw.replace(/~\{([^}]+)\}/g, '$1_N');
+  // Normalize KiCad overbar syntax "~{RAS}" -> "RAS_N", and DDR4 multiplexed pin aliases
+  // like "A10\AP", "A12\~{BC}", "A14\~{WE}", "CKE1\NC", "ODT1\NC"
+  const leafNoAlias = leafRaw.replace(/\\+(?:AP|~?\{?BC\}?|~?\{?WE\}?|~?\{?CAS\}?|~?\{?RAS\}?|NC)$/i, '');
+  const leafNorm = leafNoAlias.replace(/~\{([^}]+)\}/g, '$1_N');
   const upper = leafNorm.toUpperCase();
 
   // Ignore obvious power/ground/reference/calibration/peripheral/FPGA-generic-IO nets
   if (
     /^(GND|AGND|DGND|PGND|VSS|VDD|VDDQ|VTT|VPP|VCC|3V3|5V|1V2|1V35|1V5|1V8|2V5|NC|N\/C)$/i.test(upper) ||
-    /(^|_)(GND|VSS|VDD|VDDQ|VPP|VCC|VTT|VRN|VRP|ZQ\d*|ZQPAD)(_|$)/i.test(upper) ||
-    /^(IO_L\d+|SD\d+_|ETH_|USB_|SAI\d*_|ECSPI\d*_|UART\d*_|SPI\d*_|I2C\d*_|PS_CLK|PS_MIO|NET-\()/i.test(upper)
+    /(^|_)(GND|VSS|VDD|VDDQ|VPP|VCC|VTT|VRN|VRP|ZQ\d*|ZQPAD|PRESENCE)(_|$)/i.test(upper) ||
+    /^(IO_L\d+|SD\d+_|ETH_|USB_|SAI\d*_|ECSPI\d*_|UART\d*_|SPI\d*_|QSPI_|HR_|HDMI\d*_|PCIE_|RGMII_|FPDI_|JTAG_|FLASH_|I2C\d*_|PS_CLK|PS_MIO|NET-\(|UNCONNECTED-)/i.test(upper)
   ) {
     return { net, groupKind: 'OTHER', isDdr: false };
   }
@@ -126,7 +128,18 @@ export function classifyDdrNet(rawNet: string): NetClassification {
     };
   }
 
-  // 4. DQ data lines (DQ0..DQ63, D0..D63 with DDR prefix, DATA0..63)
+  // 4. DQ data lines (DQ0..DQ63, D0..D63 with DDR prefix, DATA0..63) & ECC Check Bits (CB0..CB7 -> Byte Lane 8)
+  const cbMatch = stripped.match(/^CB(\d)$/i);
+  if (cbMatch) {
+    const bit = parseInt(cbMatch[1], 10);
+    return {
+      net,
+      groupKind: 'DQ',
+      bitIndex: 64 + bit,
+      byteLane: 8,
+      isDdr: true,
+    };
+  }
   const dqMatch = stripped.match(/^(?:DQ|DATA)(\d{1,2})$/i) || (hasExplicitDdrPrefix ? stripped.match(/^D(\d{1,2})$/i) : null);
   if (dqMatch) {
     const bit = parseInt(dqMatch[1], 10);
@@ -167,10 +180,10 @@ export function classifyDdrNet(rawNet: string): NetClassification {
     };
   }
 
-  // 7. CMD / CTRL (RAS, CAS, WE, ACT, CS, CKE, ODT, RESET, PAR, ALERT)
+  // 7. CMD / CTRL (RAS, CAS, WE, ACT, CS, CKE, ODT, RESET, PAR/PARITY, ALERT)
   // Supports active-low prefix "nRAS"/"N_RAS" as well as suffix "_N"/"_B"/"#"/"~{RAS}"
-  const cmdMatch = /^(?:N_?)?(RAS|CAS|WE|ACT|PAR|ALERT)(?:_?[NB]|#)?$/i.test(stripped);
-  if (cmdMatch && (hasExplicitDdrPrefix || /^(?:N_?)?(RAS|CAS|ACT)/i.test(stripped))) {
+  const cmdMatch = /^(?:N_?)?(RAS|CAS|WE|ACT|PAR|PARITY|ALERT)(?:_?[NB]|#)?$/i.test(stripped);
+  if (cmdMatch && (hasExplicitDdrPrefix || /^(?:N_?)?(RAS|CAS|ACT|PARITY)/i.test(stripped))) {
     return { net, groupKind: 'CMD', isDdr: true };
   }
 
@@ -194,6 +207,30 @@ export function classifyAllDdrNets(snapshot: PcbSnapshot): Map<string, NetClassi
   const map = new Map<string, NetClassification>();
   for (const name of netNames) {
     map.set(name, classifyDdrNet(name));
+  }
+
+  // Context-aware DDR4/DDR3 bare address line promotion:
+  // On boards with explicit DDR data/strobe/bank signals (e.g. Antmicro DDR4 RDIMM: DQ0..63, DQS0..17, BG0, BA0),
+  // bare address nets like "A0".."A17", "A10\AP", "A12\~{BC}" are genuine DDR address lines.
+  let dqCount = 0;
+  let dqsOrBankCount = 0;
+  for (const cls of map.values()) {
+    if (cls.groupKind === 'DQ') dqCount++;
+    if (cls.groupKind === 'DQS' || cls.groupKind === 'CMD' || cls.groupKind === 'ADDR') dqsOrBankCount++;
+  }
+  if (dqCount >= 4 && dqsOrBankCount >= 1) {
+    for (const [name, cls] of map.entries()) {
+      if (cls.isDdr) continue;
+      const leaf = name.includes('/') ? name.slice(name.lastIndexOf('/') + 1) : name;
+      const leafNoAlias = leaf.replace(/\\+(?:AP|~?\{?BC\}?|~?\{?WE\}?|~?\{?CAS\}?|~?\{?RAS\}?|NC)$/i, '');
+      const m = leafNoAlias.match(/^A(\d{1,2})$/i);
+      if (m) {
+        const bit = parseInt(m[1], 10);
+        if (bit >= 0 && bit <= 17) {
+          map.set(name, { net: name, groupKind: 'ADDR', bitIndex: bit, isDdr: true });
+        }
+      }
+    }
   }
 
   // Respect existing EDA differential pair declarations if present

@@ -433,6 +433,8 @@ export interface SerpentineReplacement {
   net: string;
   layer: number;
   removedTrackId: string;
+  /** Additional collinear sub-segment track IDs fused into this replacement (for fragmented KiCad/AD tracks) */
+  additionalRemovedTrackIds?: string[];
   originalLengthMil: number;
   newLengthMil: number;
   addedLengthMil: number;

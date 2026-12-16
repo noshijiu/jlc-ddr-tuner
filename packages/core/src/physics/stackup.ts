@@ -220,12 +220,12 @@ export function buildLayerPhysicsModels(
     const fallback: LayerPhysicsModel[] = is8Layer
       ? [
           buildSingleModel(1, 'TopLayer (JLC 8L-3313)', 'microstrip', [15], 3.3, undefined, 1.378, 4.1, wTop),
-          buildSingleModel(15, 'InnerLayer1_GND', 'stripline', [1, 16], 3.3, 4.2, 0.689, 4.1, nominalWidthByLayer?.get(15) ?? 4.5),
-          buildSingleModel(16, 'InnerLayer2_SIG/PWR', 'stripline', [15, 17], 4.2, 4.2, 0.689, 4.1, nominalWidthByLayer?.get(16) ?? 4.5),
-          buildSingleModel(17, 'InnerLayer3_SIG', 'stripline', [15, 18], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(17) ?? 4.5),
-          buildSingleModel(18, 'InnerLayer4_GND', 'stripline', [17, 19], 4.5, 5.2, 0.689, 4.1, nominalWidthByLayer?.get(18) ?? 4.5),
-          buildSingleModel(19, 'InnerLayer5_SIG', 'stripline', [18, 20], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(19) ?? 4.5),
-          buildSingleModel(20, 'InnerLayer6_GND', 'stripline', [19, 2], 4.2, 3.3, 0.689, 4.1, nominalWidthByLayer?.get(20) ?? 4.5),
+          buildSingleModel(15, 'InnerLayer1_GND', 'stripline', [1, 16], 3.3, 6.5, 0.689, 4.1, nominalWidthByLayer?.get(15) ?? 4.7),
+          buildSingleModel(16, 'InnerLayer2_SIG/PWR', 'stripline', [15, 17], 4.5, 9.5, 0.689, 4.1, nominalWidthByLayer?.get(16) ?? 4.7),
+          buildSingleModel(17, 'InnerLayer3_SIG', 'stripline', [15, 18], 4.5, 10.5, 0.689, 4.1, nominalWidthByLayer?.get(17) ?? 4.7),
+          buildSingleModel(18, 'InnerLayer4_GND', 'stripline', [17, 19], 4.5, 10.5, 0.689, 4.1, nominalWidthByLayer?.get(18) ?? 4.7),
+          buildSingleModel(19, 'InnerLayer5_SIG', 'stripline', [18, 20], 4.5, 10.5, 0.689, 4.1, nominalWidthByLayer?.get(19) ?? 4.7),
+          buildSingleModel(20, 'InnerLayer6_GND', 'stripline', [19, 2], 6.5, 3.3, 0.689, 4.1, nominalWidthByLayer?.get(20) ?? 4.7),
           buildSingleModel(2, 'BottomLayer (JLC 8L-3313)', 'microstrip', [20], 3.3, undefined, 1.378, 4.1, wBot),
         ]
       : is6Layer

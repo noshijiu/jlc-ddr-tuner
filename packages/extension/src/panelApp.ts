@@ -423,7 +423,10 @@ async function handleApply(): Promise<void> {
     const allExistingLines = await eda.pcb_PrimitiveLine.getAll().catch(() => []);
     const plannedDeleteIds = new Set<string>();
     for (const act of state.plan.actions) {
-      for (const rep of act.replacements) plannedDeleteIds.add(rep.removedTrackId);
+      for (const rep of act.replacements) {
+        plannedDeleteIds.add(rep.removedTrackId);
+        for (const extraId of rep.additionalRemovedTrackIds ?? []) plannedDeleteIds.add(extraId);
+      }
     }
     const existingByNetLayer = new Map<string, Array<{ id: string; sx: number; sy: number; ex: number; ey: number; w: number; consumed: boolean }>>();
     for (const l of allExistingLines || []) {
@@ -457,7 +460,8 @@ async function handleApply(): Promise<void> {
 
     for (const act of state.plan.actions) {
       for (const rep of act.replacements) {
-        await eda.pcb_PrimitiveLine.delete([rep.removedTrackId]);
+        const toDelete = [rep.removedTrackId, ...(rep.additionalRemovedTrackIds ?? [])];
+        await eda.pcb_PrimitiveLine.delete(toDelete);
         const segs = rep.newSegments.map((s) => ({ start: { ...s.start }, end: { ...s.end } }));
         const neighbors = existingByNetLayer.get(`${rep.net}::${rep.layer}`) ?? [];
         if (segs.length > 0 && neighbors.length > 0) {
@@ -604,9 +608,69 @@ function handleExportHtml(): void {
   setStatus('✓ 已导出交互式 HTML 闭环报告', 'ok');
 }
 
+async function handleCalibrateDrc(): Promise<void> {
+  const tier = (el('tierSelect') as HTMLSelectElement).value || '6layer-hdi';
+  const limits =
+    tier === '4layer-hdi'
+      ? { w: 0.0889, s: 0.0889, hole: 0.15, outer: 0.30, edge: 0.20, h2h: 0.20, t2s: 0.15 }
+      : { w: 0.0889, s: 0.0889, hole: 0.15, outer: 0.28, edge: 0.15, h2h: 0.15, t2s: 0.12 };
+  setStatus(`正在将当前 PCB 原生 DRC 规则校准至嘉立创 ${tier} 工艺...`);
+  try {
+    const current = await eda.pcb_Drc.getCurrentRuleConfiguration();
+    if (!current?.config) throw new Error('无法读取当前 PCB 设计规则配置');
+    const cfg = JSON.parse(JSON.stringify(current.config));
+
+    const vf = cfg.Physics?.['Via Size']?.viaSize?.form;
+    if (vf) {
+      vf.viaInnerdiameterMin = Math.min(vf.viaInnerdiameterMin ?? limits.hole, limits.hole);
+      vf.viaOuterdiameterMin = Math.min(vf.viaOuterdiameterMin ?? limits.outer, limits.outer);
+    }
+    for (const key of Object.keys(cfg.Physics?.Track || {})) {
+      const data = cfg.Physics.Track[key]?.form?.data;
+      if (!data) continue;
+      for (const k of Object.keys(data)) data[k].minValue = Math.min(data[k].minValue ?? limits.w, limits.w);
+    }
+    const dp = cfg.Physics?.['Differential Pair']?.differentialPair?.form;
+    for (const tbl of [dp?.strokeWidthTables?.data, dp?.diffPairSpacingTables?.data]) {
+      if (!tbl) continue;
+      for (const k of Object.keys(tbl)) tbl[k].minValue = Math.min(tbl[k].minValue ?? limits.w, limits.w);
+    }
+    for (const key of Object.keys(cfg.Spacing?.['Safe Spacing'] || {})) {
+      const tables = cfg.Spacing['Safe Spacing'][key]?.tables;
+      if (!tables) continue;
+      for (const tk of Object.keys(tables)) {
+        const content = tables[tk]?.content || [];
+        for (let r = 0; r < content.length; r++) {
+          for (let c = 0; c < content[r].length; c++) {
+            const cap = r === 11 ? limits.edge : r === 12 ? limits.t2s : limits.s;
+            content[r][c] = Math.min(content[r][c], cap);
+          }
+        }
+      }
+    }
+    const of = cfg.Spacing?.['Other Spacing']?.otherClearance?.form;
+    if (of) {
+      of.hole2Hole = Math.min(of.hole2Hole ?? limits.h2h, limits.h2h);
+      of.thru2Smd = Math.min(of.thru2Smd ?? limits.t2s, limits.t2s);
+    }
+
+    await eda.pcb_Drc.overwriteCurrentRuleConfiguration(cfg);
+    const outlinePrims = await eda.pcb_PrimitivePolyline.getAll(11).catch(() => []);
+    const outlineLines = await eda.pcb_PrimitiveLine.getAll(11).catch(() => []);
+    if ((outlinePrims && outlinePrims.length > 0) || (outlineLines && outlineLines.length > 0)) {
+      await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {});
+    }
+    setStatus(`✓ 已校准至嘉立创 ${tier} 工艺规则（线宽/间距 3.5mil，过孔 ${limits.hole}/${limits.outer}mm），正在重新扫描...`, 'ok');
+    await handleScan();
+  } catch (err) {
+    setStatus(`规则校准失败: ${err instanceof Error ? err.message : String(err)}`, 'err');
+  }
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   el('btnScan').onclick = () => void handleScan();
   el('btnApply').onclick = () => void handleApply();
   el('btnUndo').onclick = () => void handleUndo();
   el('btnExport').onclick = () => handleExportHtml();
+  el('btnCalibrateDrc').onclick = () => void handleCalibrateDrc();
 });

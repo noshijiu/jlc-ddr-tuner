@@ -409,12 +409,12 @@
       const wBot = nominalWidthByLayer?.get(2) ?? (is8Layer ? 5.5 : is6Layer ? 8.5 : 7);
       const fallback = is8Layer ? [
         buildSingleModel(1, "TopLayer (JLC 8L-3313)", "microstrip", [15], 3.3, void 0, 1.378, 4.1, wTop),
-        buildSingleModel(15, "InnerLayer1_GND", "stripline", [1, 16], 3.3, 4.2, 0.689, 4.1, nominalWidthByLayer?.get(15) ?? 4.5),
-        buildSingleModel(16, "InnerLayer2_SIG/PWR", "stripline", [15, 17], 4.2, 4.2, 0.689, 4.1, nominalWidthByLayer?.get(16) ?? 4.5),
-        buildSingleModel(17, "InnerLayer3_SIG", "stripline", [15, 18], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(17) ?? 4.5),
-        buildSingleModel(18, "InnerLayer4_GND", "stripline", [17, 19], 4.5, 5.2, 0.689, 4.1, nominalWidthByLayer?.get(18) ?? 4.5),
-        buildSingleModel(19, "InnerLayer5_SIG", "stripline", [18, 20], 4.5, 4.5, 0.689, 4.1, nominalWidthByLayer?.get(19) ?? 4.5),
-        buildSingleModel(20, "InnerLayer6_GND", "stripline", [19, 2], 4.2, 3.3, 0.689, 4.1, nominalWidthByLayer?.get(20) ?? 4.5),
+        buildSingleModel(15, "InnerLayer1_GND", "stripline", [1, 16], 3.3, 6.5, 0.689, 4.1, nominalWidthByLayer?.get(15) ?? 4.7),
+        buildSingleModel(16, "InnerLayer2_SIG/PWR", "stripline", [15, 17], 4.5, 9.5, 0.689, 4.1, nominalWidthByLayer?.get(16) ?? 4.7),
+        buildSingleModel(17, "InnerLayer3_SIG", "stripline", [15, 18], 4.5, 10.5, 0.689, 4.1, nominalWidthByLayer?.get(17) ?? 4.7),
+        buildSingleModel(18, "InnerLayer4_GND", "stripline", [17, 19], 4.5, 10.5, 0.689, 4.1, nominalWidthByLayer?.get(18) ?? 4.7),
+        buildSingleModel(19, "InnerLayer5_SIG", "stripline", [18, 20], 4.5, 10.5, 0.689, 4.1, nominalWidthByLayer?.get(19) ?? 4.7),
+        buildSingleModel(20, "InnerLayer6_GND", "stripline", [19, 2], 6.5, 3.3, 0.689, 4.1, nominalWidthByLayer?.get(20) ?? 4.7),
         buildSingleModel(2, "BottomLayer (JLC 8L-3313)", "microstrip", [20], 3.3, void 0, 1.378, 4.1, wBot)
       ] : is6Layer ? [
         buildSingleModel(1, "TopLayer (JLC 6L-3313)", "microstrip", [15], 3.8, void 0, 1.378, 4.1, wTop),
@@ -520,9 +520,10 @@
     const sheetPath = slashIdx >= 0 ? net.slice(0, slashIdx).toUpperCase() : "";
     const leafRaw = slashIdx >= 0 ? net.slice(slashIdx + 1) : net;
     const sheetHasDdrContext = /(DDR[2345]?|LPDDR[345]?X?|DRAM\d*|SDRAM)/i.test(sheetPath);
-    const leafNorm = leafRaw.replace(/~\{([^}]+)\}/g, "$1_N");
+    const leafNoAlias = leafRaw.replace(/\\+(?:AP|~?\{?BC\}?|~?\{?WE\}?|~?\{?CAS\}?|~?\{?RAS\}?|NC)$/i, "");
+    const leafNorm = leafNoAlias.replace(/~\{([^}]+)\}/g, "$1_N");
     const upper = leafNorm.toUpperCase();
-    if (/^(GND|AGND|DGND|PGND|VSS|VDD|VDDQ|VTT|VPP|VCC|3V3|5V|1V2|1V35|1V5|1V8|2V5|NC|N\/C)$/i.test(upper) || /(^|_)(GND|VSS|VDD|VDDQ|VPP|VCC|VTT|VRN|VRP|ZQ\d*|ZQPAD)(_|$)/i.test(upper) || /^(IO_L\d+|SD\d+_|ETH_|USB_|SAI\d*_|ECSPI\d*_|UART\d*_|SPI\d*_|I2C\d*_|PS_CLK|PS_MIO|NET-\()/i.test(upper)) {
+    if (/^(GND|AGND|DGND|PGND|VSS|VDD|VDDQ|VTT|VPP|VCC|3V3|5V|1V2|1V35|1V5|1V8|2V5|NC|N\/C)$/i.test(upper) || /(^|_)(GND|VSS|VDD|VDDQ|VPP|VCC|VTT|VRN|VRP|ZQ\d*|ZQPAD|PRESENCE)(_|$)/i.test(upper) || /^(IO_L\d+|SD\d+_|ETH_|USB_|SAI\d*_|ECSPI\d*_|UART\d*_|SPI\d*_|QSPI_|HR_|HDMI\d*_|PCIE_|RGMII_|FPDI_|JTAG_|FLASH_|I2C\d*_|PS_CLK|PS_MIO|NET-\(|UNCONNECTED-)/i.test(upper)) {
       return { net, groupKind: "OTHER", isDdr: false };
     }
     if (/_T$/i.test(upper) && !/(?:DQS\d*|CLK\d*|CK\d*)_T$/i.test(upper)) {
@@ -582,6 +583,17 @@
         isDdr: true
       };
     }
+    const cbMatch = stripped.match(/^CB(\d)$/i);
+    if (cbMatch) {
+      const bit = parseInt(cbMatch[1], 10);
+      return {
+        net,
+        groupKind: "DQ",
+        bitIndex: 64 + bit,
+        byteLane: 8,
+        isDdr: true
+      };
+    }
     const dqMatch = stripped.match(/^(?:DQ|DATA)(\d{1,2})$/i) || (hasExplicitDdrPrefix ? stripped.match(/^D(\d{1,2})$/i) : null);
     if (dqMatch) {
       const bit = parseInt(dqMatch[1], 10);
@@ -617,8 +629,8 @@
         isDdr: true
       };
     }
-    const cmdMatch = /^(?:N_?)?(RAS|CAS|WE|ACT|PAR|ALERT)(?:_?[NB]|#)?$/i.test(stripped);
-    if (cmdMatch && (hasExplicitDdrPrefix || /^(?:N_?)?(RAS|CAS|ACT)/i.test(stripped))) {
+    const cmdMatch = /^(?:N_?)?(RAS|CAS|WE|ACT|PAR|PARITY|ALERT)(?:_?[NB]|#)?$/i.test(stripped);
+    if (cmdMatch && (hasExplicitDdrPrefix || /^(?:N_?)?(RAS|CAS|ACT|PARITY)/i.test(stripped))) {
       return { net, groupKind: "CMD", isDdr: true };
     }
     const ctrlMatch = /^(?:N_?)?(CS|CKE|ODT|RST|RESET)(\d*)(?:_?[NB]|#)?$/i.test(stripped);
@@ -641,6 +653,29 @@
     const map = /* @__PURE__ */ new Map();
     for (const name of netNames) {
       map.set(name, classifyDdrNet(name));
+    }
+    let dqCount = 0;
+    let dqsOrBankCount = 0;
+    for (const cls of map.values()) {
+      if (cls.groupKind === "DQ")
+        dqCount++;
+      if (cls.groupKind === "DQS" || cls.groupKind === "CMD" || cls.groupKind === "ADDR")
+        dqsOrBankCount++;
+    }
+    if (dqCount >= 4 && dqsOrBankCount >= 1) {
+      for (const [name, cls] of map.entries()) {
+        if (cls.isDdr)
+          continue;
+        const leaf = name.includes("/") ? name.slice(name.lastIndexOf("/") + 1) : name;
+        const leafNoAlias = leaf.replace(/\\+(?:AP|~?\{?BC\}?|~?\{?WE\}?|~?\{?CAS\}?|~?\{?RAS\}?|NC)$/i, "");
+        const m = leafNoAlias.match(/^A(\d{1,2})$/i);
+        if (m) {
+          const bit = parseInt(m[1], 10);
+          if (bit >= 0 && bit <= 17) {
+            map.set(name, { net: name, groupKind: "ADDR", bitIndex: bit, isDdr: true });
+          }
+        }
+      }
     }
     if (snapshot.existingDiffPairs) {
       for (const dp of snapshot.existingDiffPairs) {
@@ -2096,9 +2131,10 @@
      * satisfies clearance against all other-net tracks, pads, vias, keepouts, board outline,
      * AND does not violate self-clearance against non-adjacent segments of the same net.
      */
-    isPolylineClear(net, layer, segments, lineWidth, minClearanceMil, ignoredTrackId, originalTrack) {
+    isPolylineClear(net, layer, segments, lineWidth, minClearanceMil, ignoredTrackIds, originalTrack) {
       const hw = lineWidth / 2;
       const layerSegs = this.segmentsByLayer.get(layer) ?? [];
+      const ignoredSet = typeof ignoredTrackIds === "string" ? /* @__PURE__ */ new Set([ignoredTrackIds]) : ignoredTrackIds;
       const isUnchangedBaselineStub = (seg) => {
         if (!originalTrack)
           return false;
@@ -2152,7 +2188,7 @@
             return false;
         }
         for (const obs of layerSegs) {
-          if (obs.id === ignoredTrackId)
+          if (ignoredSet?.has(obs.id))
             continue;
           if (obs.net === net) {
             const isEndpoint = sIdx === 0 && (dist2D(seg.start, obs.start) < 2 || dist2D(seg.start, obs.end) < 2) || sIdx === segments.length - 1 && (dist2D(seg.end, obs.start) < 2 || dist2D(seg.end, obs.end) < 2);
@@ -2349,7 +2385,7 @@
                 for (let i = 0; i < gen.points.length - 1; i++) {
                   segments.push({ start: gen.points[i], end: gen.points[i + 1] });
                 }
-                const clear = obstacleMap.isPolylineClear(track.net, track.layer, segments, lineW, tier.clearanceMil, track.id, { start: track.start, end: track.end });
+                const clear = obstacleMap.isPolylineClear(track.net, track.layer, segments, lineW, tier.clearanceMil, options.ignoredTrackIds ?? track.id, { start: track.start, end: track.end });
                 if (!clear)
                   continue;
                 const deficit = Math.abs(options.targetAddedLengthMil - gen.addedLengthMil);
@@ -2424,6 +2460,21 @@
       projectedDelayByNet.set(na.classification.net, na.flightTimePs);
     }
     const actions = [];
+    const junctionsByNet = /* @__PURE__ */ new Map();
+    for (const p of snapshot.pads) {
+      if (!p.net)
+        continue;
+      const arr = junctionsByNet.get(p.net) ?? [];
+      arr.push({ x: p.x, y: p.y });
+      junctionsByNet.set(p.net, arr);
+    }
+    for (const v of snapshot.vias) {
+      if (!v.net)
+        continue;
+      const arr = junctionsByNet.get(v.net) ?? [];
+      arr.push({ x: v.x, y: v.y });
+      junctionsByNet.set(v.net, arr);
+    }
     const getCandidateTracksForNet = (net, allowedIds) => {
       const na = analysisByNet.get(net);
       const onRouteIds = /* @__PURE__ */ new Set();
@@ -2433,30 +2484,132 @@
             onRouteIds.add(id);
         }
       }
-      return snapshot.tracks.filter((t) => {
+      const eligible = snapshot.tracks.filter((t) => {
         if (t.isArc || t.locked || usedTrackIds.has(t.id))
           return false;
         if (allowedIds && !allowedIds.has(t.id))
           return false;
         const belongsToNet = onRouteIds.size > 0 ? onRouteIds.has(t.id) : t.net === net;
-        if (!belongsToNet)
+        return belongsToNet && dist2D(t.start, t.end) >= 2;
+      });
+      const isSameDirCollinear = (ax, ay, bx, by, cx, cy) => {
+        const v1x = bx - ax, v1y = by - ay;
+        const v2x = cx - bx, v2y = cy - by;
+        const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+        if (l1 < 0.5 || l2 < 0.5)
           return false;
-        return dist2D(t.start, t.end) >= 35;
-      }).sort((a, b) => dist2D(b.start, b.end) - dist2D(a.start, a.end));
+        const cross = Math.abs(v1x * v2y - v1y * v2x) / (l1 * l2);
+        const dot = (v1x * v2x + v1y * v2y) / (l1 * l2);
+        return cross < 1e-4 && dot > 0.9999;
+      };
+      const allNetTracksByLayer = /* @__PURE__ */ new Map();
+      for (const t of snapshot.tracks) {
+        if (t.isArc)
+          continue;
+        const k = `${t.net}::${t.layer}`;
+        const arr = allNetTracksByLayer.get(k) ?? [];
+        arr.push(t);
+        allNetTracksByLayer.set(k, arr);
+      }
+      const isCleanInteriorJunction = (tNet, layer, pt) => {
+        const pv = junctionsByNet.get(tNet) ?? [];
+        if (pv.some((q) => dist2D(q, pt) < 2.5))
+          return false;
+        const segs = allNetTracksByLayer.get(`${tNet}::${layer}`) ?? [];
+        let touching = 0;
+        for (const s of segs) {
+          if (dist2D(s.start, pt) < 0.8 || dist2D(s.end, pt) < 0.8)
+            touching++;
+        }
+        return touching === 2;
+      };
+      const consumed = /* @__PURE__ */ new Set();
+      const chains = [];
+      for (const seed of eligible) {
+        if (consumed.has(seed.id))
+          continue;
+        consumed.add(seed.id);
+        let curStart = { ...seed.start };
+        let curEnd = { ...seed.end };
+        const ids = [seed.id];
+        if (dist2D(curStart, curEnd) < 35) {
+          let grew = true;
+          while (grew) {
+            grew = false;
+            for (const cand of eligible) {
+              if (consumed.has(cand.id))
+                continue;
+              if (cand.net !== seed.net || cand.layer !== seed.layer)
+                continue;
+              if (Math.abs(cand.width - seed.width) > 0.2)
+                continue;
+              if (dist2D(cand.start, cand.end) >= 35)
+                continue;
+              if (dist2D(curEnd, cand.start) < 0.05 && isSameDirCollinear(curStart.x, curStart.y, curEnd.x, curEnd.y, cand.end.x, cand.end.y) && isCleanInteriorJunction(seed.net, seed.layer, curEnd)) {
+                curEnd = { ...cand.end };
+                ids.push(cand.id);
+                consumed.add(cand.id);
+                grew = true;
+                break;
+              }
+              if (dist2D(curEnd, cand.end) < 0.05 && isSameDirCollinear(curStart.x, curStart.y, curEnd.x, curEnd.y, cand.start.x, cand.start.y) && isCleanInteriorJunction(seed.net, seed.layer, curEnd)) {
+                curEnd = { ...cand.start };
+                ids.push(cand.id);
+                consumed.add(cand.id);
+                grew = true;
+                break;
+              }
+              if (dist2D(cand.end, curStart) < 0.05 && isSameDirCollinear(cand.start.x, cand.start.y, curStart.x, curStart.y, curEnd.x, curEnd.y) && isCleanInteriorJunction(seed.net, seed.layer, curStart)) {
+                curStart = { ...cand.start };
+                ids.unshift(cand.id);
+                consumed.add(cand.id);
+                grew = true;
+                break;
+              }
+              if (dist2D(cand.start, curStart) < 0.05 && isSameDirCollinear(cand.end.x, cand.end.y, curStart.x, curStart.y, curEnd.x, curEnd.y) && isCleanInteriorJunction(seed.net, seed.layer, curStart)) {
+                curStart = { ...cand.end };
+                ids.unshift(cand.id);
+                consumed.add(cand.id);
+                grew = true;
+                break;
+              }
+            }
+          }
+        }
+        if (dist2D(curStart, curEnd) >= 35) {
+          chains.push({
+            track: {
+              ...seed,
+              id: ids[0],
+              start: curStart,
+              end: curEnd
+            },
+            constituentIds: ids
+          });
+        }
+      }
+      return chains.sort((a, b) => dist2D(b.track.start, b.track.end) - dist2D(a.track.start, a.track.end));
     };
-    const rollbackReplacement = (rep, originalTrack) => {
-      usedTrackIds.delete(rep.removedTrackId);
+    const trackById = new Map(snapshot.tracks.map((t) => [t.id, t]));
+    const rollbackReplacement = (rep) => {
+      const allRemoved = [rep.removedTrackId, ...rep.additionalRemovedTrackIds ?? []];
       rep.newSegments.forEach((_, idx) => {
         obstacleMap.removeTrackById(rep.layer, `${rep.removedTrackId}_serp_${idx}`);
       });
-      if (originalTrack) {
-        obstacleMap.addTrackSegment(originalTrack.id, originalTrack.net, originalTrack.layer, originalTrack.start, originalTrack.end, originalTrack.width);
+      for (const rid of allRemoved) {
+        usedTrackIds.delete(rid);
+        const originalTrack = trackById.get(rid);
+        if (originalTrack) {
+          obstacleMap.addTrackSegment(originalTrack.id, originalTrack.net, originalTrack.layer, originalTrack.start, originalTrack.end, originalTrack.width);
+        }
       }
     };
-    const trackById = new Map(snapshot.tracks.map((t) => [t.id, t]));
     const commitReplacement = (rep) => {
-      usedTrackIds.add(rep.removedTrackId);
-      obstacleMap.removeTrackById(rep.layer, rep.removedTrackId);
+      const allRemoved = [rep.removedTrackId, ...rep.additionalRemovedTrackIds ?? []];
+      for (const rid of allRemoved) {
+        usedTrackIds.add(rid);
+        obstacleMap.removeTrackById(rep.layer, rid);
+      }
       rep.newSegments.forEach((seg, idx) => {
         obstacleMap.addTrackSegment(`${rep.removedTrackId}_serp_${idx}`, rep.net, rep.layer, seg.start, seg.end, rep.lineWidthMil);
       });
@@ -2471,7 +2624,7 @@
       const candidates = getCandidateTracksForNet(net, allowedTrackIds);
       const replacements = [];
       let remainingDelayPs = reqDelay;
-      for (const tr of candidates) {
+      for (const { track: tr, constituentIds } of candidates) {
         if (remainingDelayPs <= 0.8)
           break;
         const model = layerPhysics.get(tr.layer);
@@ -2480,10 +2633,14 @@
         const rep = solveSerpentineForTrack(tr, obstacleMap, {
           targetAddedLengthMil: targetLenMil,
           profile,
-          layerModel: model
+          layerModel: model,
+          ignoredTrackIds: new Set(constituentIds)
         });
         if (!rep)
           continue;
+        if (constituentIds.length > 1) {
+          rep.additionalRemovedTrackIds = constituentIds.slice(1);
+        }
         commitReplacement(rep);
         replacements.push(rep);
         remainingDelayPs = Math.max(0, Number((remainingDelayPs - rep.addedDelayPs).toFixed(2)));
@@ -2593,7 +2750,7 @@
             if (!act)
               continue;
             for (const rep of act.replacements) {
-              rollbackReplacement(rep, trackById.get(rep.removedTrackId));
+              rollbackReplacement(rep);
             }
           }
           actions.length = actionsStartLen;
@@ -2716,6 +2873,9 @@
     for (const act of plan.actions) {
       for (const rep of act.replacements) {
         removedIds.add(rep.removedTrackId);
+        for (const extraId of rep.additionalRemovedTrackIds ?? []) {
+          removedIds.add(extraId);
+        }
         rep.newSegments.forEach((seg, idx) => {
           addedTracks.push({
             id: `${rep.removedTrackId}_serp_${idx}`,
@@ -3534,7 +3694,10 @@ function showPcb(mode, btn) {
       const allExistingLines = await eda.pcb_PrimitiveLine.getAll().catch(() => []);
       const plannedDeleteIds = /* @__PURE__ */ new Set();
       for (const act of state.plan.actions) {
-        for (const rep of act.replacements) plannedDeleteIds.add(rep.removedTrackId);
+        for (const rep of act.replacements) {
+          plannedDeleteIds.add(rep.removedTrackId);
+          for (const extraId of rep.additionalRemovedTrackIds ?? []) plannedDeleteIds.add(extraId);
+        }
       }
       const existingByNetLayer = /* @__PURE__ */ new Map();
       for (const l of allExistingLines || []) {
@@ -3566,7 +3729,8 @@ function showPcb(mode, btn) {
       }
       for (const act of state.plan.actions) {
         for (const rep of act.replacements) {
-          await eda.pcb_PrimitiveLine.delete([rep.removedTrackId]);
+          const toDelete = [rep.removedTrackId, ...rep.additionalRemovedTrackIds ?? []];
+          await eda.pcb_PrimitiveLine.delete(toDelete);
           const segs = rep.newSegments.map((s) => ({ start: { ...s.start }, end: { ...s.end } }));
           const neighbors = existingByNetLayer.get(`${rep.net}::${rep.layer}`) ?? [];
           if (segs.length > 0 && neighbors.length > 0) {
@@ -3709,10 +3873,65 @@ function showPcb(mode, btn) {
     URL.revokeObjectURL(url);
     setStatus("\u2713 \u5DF2\u5BFC\u51FA\u4EA4\u4E92\u5F0F HTML \u95ED\u73AF\u62A5\u544A", "ok");
   }
+  async function handleCalibrateDrc() {
+    const tier = el("tierSelect").value || "6layer-hdi";
+    const limits = tier === "4layer-hdi" ? { w: 0.0889, s: 0.0889, hole: 0.15, outer: 0.3, edge: 0.2, h2h: 0.2, t2s: 0.15 } : { w: 0.0889, s: 0.0889, hole: 0.15, outer: 0.28, edge: 0.15, h2h: 0.15, t2s: 0.12 };
+    setStatus(`\u6B63\u5728\u5C06\u5F53\u524D PCB \u539F\u751F DRC \u89C4\u5219\u6821\u51C6\u81F3\u5609\u7ACB\u521B ${tier} \u5DE5\u827A...`);
+    try {
+      const current = await eda.pcb_Drc.getCurrentRuleConfiguration();
+      if (!current?.config) throw new Error("\u65E0\u6CD5\u8BFB\u53D6\u5F53\u524D PCB \u8BBE\u8BA1\u89C4\u5219\u914D\u7F6E");
+      const cfg = JSON.parse(JSON.stringify(current.config));
+      const vf = cfg.Physics?.["Via Size"]?.viaSize?.form;
+      if (vf) {
+        vf.viaInnerdiameterMin = Math.min(vf.viaInnerdiameterMin ?? limits.hole, limits.hole);
+        vf.viaOuterdiameterMin = Math.min(vf.viaOuterdiameterMin ?? limits.outer, limits.outer);
+      }
+      for (const key of Object.keys(cfg.Physics?.Track || {})) {
+        const data = cfg.Physics.Track[key]?.form?.data;
+        if (!data) continue;
+        for (const k of Object.keys(data)) data[k].minValue = Math.min(data[k].minValue ?? limits.w, limits.w);
+      }
+      const dp = cfg.Physics?.["Differential Pair"]?.differentialPair?.form;
+      for (const tbl of [dp?.strokeWidthTables?.data, dp?.diffPairSpacingTables?.data]) {
+        if (!tbl) continue;
+        for (const k of Object.keys(tbl)) tbl[k].minValue = Math.min(tbl[k].minValue ?? limits.w, limits.w);
+      }
+      for (const key of Object.keys(cfg.Spacing?.["Safe Spacing"] || {})) {
+        const tables = cfg.Spacing["Safe Spacing"][key]?.tables;
+        if (!tables) continue;
+        for (const tk of Object.keys(tables)) {
+          const content = tables[tk]?.content || [];
+          for (let r = 0; r < content.length; r++) {
+            for (let c = 0; c < content[r].length; c++) {
+              const cap = r === 11 ? limits.edge : r === 12 ? limits.t2s : limits.s;
+              content[r][c] = Math.min(content[r][c], cap);
+            }
+          }
+        }
+      }
+      const of = cfg.Spacing?.["Other Spacing"]?.otherClearance?.form;
+      if (of) {
+        of.hole2Hole = Math.min(of.hole2Hole ?? limits.h2h, limits.h2h);
+        of.thru2Smd = Math.min(of.thru2Smd ?? limits.t2s, limits.t2s);
+      }
+      await eda.pcb_Drc.overwriteCurrentRuleConfiguration(cfg);
+      const outlinePrims = await eda.pcb_PrimitivePolyline.getAll(11).catch(() => []);
+      const outlineLines = await eda.pcb_PrimitiveLine.getAll(11).catch(() => []);
+      if (outlinePrims && outlinePrims.length > 0 || outlineLines && outlineLines.length > 0) {
+        await eda.pcb_PrimitivePour.rebuildAllCopperRegions().catch(() => {
+        });
+      }
+      setStatus(`\u2713 \u5DF2\u6821\u51C6\u81F3\u5609\u7ACB\u521B ${tier} \u5DE5\u827A\u89C4\u5219\uFF08\u7EBF\u5BBD/\u95F4\u8DDD 3.5mil\uFF0C\u8FC7\u5B54 ${limits.hole}/${limits.outer}mm\uFF09\uFF0C\u6B63\u5728\u91CD\u65B0\u626B\u63CF...`, "ok");
+      await handleScan();
+    } catch (err) {
+      setStatus(`\u89C4\u5219\u6821\u51C6\u5931\u8D25: ${err instanceof Error ? err.message : String(err)}`, "err");
+    }
+  }
   window.addEventListener("DOMContentLoaded", () => {
     el("btnScan").onclick = () => void handleScan();
     el("btnApply").onclick = () => void handleApply();
     el("btnUndo").onclick = () => void handleUndo();
     el("btnExport").onclick = () => handleExportHtml();
+    el("btnCalibrateDrc").onclick = () => void handleCalibrateDrc();
   });
 })();

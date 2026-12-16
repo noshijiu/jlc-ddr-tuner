@@ -52,6 +52,14 @@
     <button id="btnUndo">撤销</button>
     <button id="btnExport">导出 HTML 报告</button>
   </div>
+  <div class="toolbar">
+    <select id="tierSelect">
+      <option value="4layer-hdi">嘉立创 4 层 HDI (3.5mil / 0.15-0.30mm过孔)</option>
+      <option value="6layer-hdi" selected>嘉立创 6 层 HDI (3.5mil / 0.15-0.28mm过孔)</option>
+      <option value="8layer-hdi">嘉立创 8 层 HDI (3.5mil / 0.15-0.28mm过孔)</option>
+    </select>
+    <button id="btnCalibrateDrc">校准多层 DRC 规则</button>
+  </div>
 
   <div id="statusBar" class="status">点击「1. 扫描核查」读取当前 PCB 叠层、DDR 拓扑、时序裕量与跨分割风险。</div>
 

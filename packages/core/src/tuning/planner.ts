@@ -49,7 +49,27 @@ export function planDdrTuning(
 
   const actions: NetTuningAction[] = [];
 
-  const getCandidateTracksForNet = (net: string, allowedIds?: Set<string>): PcbTrackSegment[] => {
+  // Pre-index pads & vias per net so collinear chain fusion never absorbs a junction touching a pad or via
+  const junctionsByNet = new Map<string, Array<{ x: number; y: number }>>();
+  for (const p of snapshot.pads) {
+    if (!p.net) continue;
+    const arr = junctionsByNet.get(p.net) ?? [];
+    arr.push({ x: p.x, y: p.y });
+    junctionsByNet.set(p.net, arr);
+  }
+  for (const v of snapshot.vias) {
+    if (!v.net) continue;
+    const arr = junctionsByNet.get(v.net) ?? [];
+    arr.push({ x: v.x, y: v.y });
+    junctionsByNet.set(v.net, arr);
+  }
+
+  interface CandidateChain {
+    track: PcbTrackSegment;
+    constituentIds: string[];
+  }
+
+  const getCandidateTracksForNet = (net: string, allowedIds?: Set<string>): CandidateChain[] => {
     const na = analysisByNet.get(net);
     // Prefer tracks that lie on the actual controller->DRAM flight-time route so tuning directly affects ToF
     const onRouteIds = new Set<string>();
@@ -59,38 +79,144 @@ export function planDdrTuning(
       }
     }
 
-    return snapshot.tracks
-      .filter((t) => {
-        if (t.isArc || t.locked || usedTrackIds.has(t.id)) return false;
-        if (allowedIds && !allowedIds.has(t.id)) return false;
-        // Support XNET tracks whose physical segment belongs to a bridged series-resistor net
-        const belongsToNet = onRouteIds.size > 0 ? onRouteIds.has(t.id) : t.net === net;
-        if (!belongsToNet) return false;
-        return dist2D(t.start, t.end) >= 35;
-      })
-      .sort((a, b) => dist2D(b.start, b.end) - dist2D(a.start, a.end));
+    const eligible = snapshot.tracks.filter((t) => {
+      if (t.isArc || t.locked || usedTrackIds.has(t.id)) return false;
+      if (allowedIds && !allowedIds.has(t.id)) return false;
+      // Support XNET tracks whose physical segment belongs to a bridged series-resistor net
+      const belongsToNet = onRouteIds.size > 0 ? onRouteIds.has(t.id) : t.net === net;
+      return belongsToNet && dist2D(t.start, t.end) >= 2;
+    });
+
+    // Collinear Straight-Chain Fusion:
+    // Merge consecutive collinear sub-segments (common in KiCad/Altium imports) into a single
+    // virtual straight run as long as the shared interior vertex has degree 2 and no pad/via!
+    const isSameDirCollinear = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): boolean => {
+      const v1x = bx - ax, v1y = by - ay;
+      const v2x = cx - bx, v2y = cy - by;
+      const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+      if (l1 < 0.5 || l2 < 0.5) return false;
+      const cross = Math.abs(v1x * v2y - v1y * v2x) / (l1 * l2);
+      const dot = (v1x * v2x + v1y * v2y) / (l1 * l2);
+      return cross < 1e-4 && dot > 0.9999;
+    };
+
+    const allNetTracksByLayer = new Map<string, PcbTrackSegment[]>();
+    for (const t of snapshot.tracks) {
+      if (t.isArc) continue;
+      const k = `${t.net}::${t.layer}`;
+      const arr = allNetTracksByLayer.get(k) ?? [];
+      arr.push(t);
+      allNetTracksByLayer.set(k, arr);
+    }
+
+    const isCleanInteriorJunction = (tNet: string, layer: number, pt: { x: number; y: number }): boolean => {
+      const pv = junctionsByNet.get(tNet) ?? [];
+      if (pv.some((q) => dist2D(q, pt) < 2.5)) return false;
+      const segs = allNetTracksByLayer.get(`${tNet}::${layer}`) ?? [];
+      let touching = 0;
+      for (const s of segs) {
+        if (dist2D(s.start, pt) < 0.8 || dist2D(s.end, pt) < 0.8) touching++;
+      }
+      return touching === 2;
+    };
+
+    const consumed = new Set<string>();
+    const chains: CandidateChain[] = [];
+
+    for (const seed of eligible) {
+      if (consumed.has(seed.id)) continue;
+      consumed.add(seed.id);
+      let curStart = { ...seed.start };
+      let curEnd = { ...seed.end };
+      const ids = [seed.id];
+
+      // Only fuse genuinely fragmented short sub-segments (< 35 mil) across exact collinear vertices (< 0.05 mil)
+      // so already-long tracks keep their exact original coordinates with zero lateral drift!
+      if (dist2D(curStart, curEnd) < 35) {
+        let grew = true;
+        while (grew) {
+          grew = false;
+          for (const cand of eligible) {
+            if (consumed.has(cand.id)) continue;
+            if (cand.net !== seed.net || cand.layer !== seed.layer) continue;
+            if (Math.abs(cand.width - seed.width) > 0.2) continue;
+            if (dist2D(cand.start, cand.end) >= 35) continue;
+
+            if (dist2D(curEnd, cand.start) < 0.05 && isSameDirCollinear(curStart.x, curStart.y, curEnd.x, curEnd.y, cand.end.x, cand.end.y) && isCleanInteriorJunction(seed.net, seed.layer, curEnd)) {
+              curEnd = { ...cand.end };
+              ids.push(cand.id);
+              consumed.add(cand.id);
+              grew = true;
+              break;
+            }
+            if (dist2D(curEnd, cand.end) < 0.05 && isSameDirCollinear(curStart.x, curStart.y, curEnd.x, curEnd.y, cand.start.x, cand.start.y) && isCleanInteriorJunction(seed.net, seed.layer, curEnd)) {
+              curEnd = { ...cand.start };
+              ids.push(cand.id);
+              consumed.add(cand.id);
+              grew = true;
+              break;
+            }
+            if (dist2D(cand.end, curStart) < 0.05 && isSameDirCollinear(cand.start.x, cand.start.y, curStart.x, curStart.y, curEnd.x, curEnd.y) && isCleanInteriorJunction(seed.net, seed.layer, curStart)) {
+              curStart = { ...cand.start };
+              ids.unshift(cand.id);
+              consumed.add(cand.id);
+              grew = true;
+              break;
+            }
+            if (dist2D(cand.start, curStart) < 0.05 && isSameDirCollinear(cand.end.x, cand.end.y, curStart.x, curStart.y, curEnd.x, curEnd.y) && isCleanInteriorJunction(seed.net, seed.layer, curStart)) {
+              curStart = { ...cand.end };
+              ids.unshift(cand.id);
+              consumed.add(cand.id);
+              grew = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (dist2D(curStart, curEnd) >= 35) {
+        chains.push({
+          track: {
+            ...seed,
+            id: ids[0],
+            start: curStart,
+            end: curEnd,
+          },
+          constituentIds: ids,
+        });
+      }
+    }
+
+    return chains.sort((a, b) => dist2D(b.track.start, b.track.end) - dist2D(a.track.start, a.track.end));
   };
 
-  const rollbackReplacement = (rep: SerpentineReplacement, originalTrack?: PcbTrackSegment) => {
-    usedTrackIds.delete(rep.removedTrackId);
+  const trackById = new Map(snapshot.tracks.map((t) => [t.id, t]));
+  const rollbackReplacement = (rep: SerpentineReplacement) => {
+    const allRemoved = [rep.removedTrackId, ...(rep.additionalRemovedTrackIds ?? [])];
     rep.newSegments.forEach((_, idx) => {
       obstacleMap.removeTrackById(rep.layer, `${rep.removedTrackId}_serp_${idx}`);
     });
-    if (originalTrack) {
-      obstacleMap.addTrackSegment(
-        originalTrack.id,
-        originalTrack.net,
-        originalTrack.layer,
-        originalTrack.start,
-        originalTrack.end,
-        originalTrack.width,
-      );
+    for (const rid of allRemoved) {
+      usedTrackIds.delete(rid);
+      const originalTrack = trackById.get(rid);
+      if (originalTrack) {
+        obstacleMap.addTrackSegment(
+          originalTrack.id,
+          originalTrack.net,
+          originalTrack.layer,
+          originalTrack.start,
+          originalTrack.end,
+          originalTrack.width,
+        );
+      }
     }
   };
-  const trackById = new Map(snapshot.tracks.map((t) => [t.id, t]));
   const commitReplacement = (rep: SerpentineReplacement) => {
-    usedTrackIds.add(rep.removedTrackId);
-    obstacleMap.removeTrackById(rep.layer, rep.removedTrackId);
+    const allRemoved = [rep.removedTrackId, ...(rep.additionalRemovedTrackIds ?? [])];
+    for (const rid of allRemoved) {
+      usedTrackIds.add(rid);
+      obstacleMap.removeTrackById(rep.layer, rid);
+    }
     rep.newSegments.forEach((seg, idx) => {
       obstacleMap.addTrackSegment(
         `${rep.removedTrackId}_serp_${idx}`,
@@ -118,7 +244,7 @@ export function planDdrTuning(
     const replacements: SerpentineReplacement[] = [];
     let remainingDelayPs = reqDelay;
 
-    for (const tr of candidates) {
+    for (const { track: tr, constituentIds } of candidates) {
       if (remainingDelayPs <= 0.8) break;
       const model: LayerPhysicsModel | undefined = layerPhysics.get(tr.layer);
       const psPerMil = model?.propagationDelayPsPerMil ?? 0.165;
@@ -128,8 +254,12 @@ export function planDdrTuning(
         targetAddedLengthMil: targetLenMil,
         profile,
         layerModel: model,
+        ignoredTrackIds: new Set(constituentIds),
       });
       if (!rep) continue;
+      if (constituentIds.length > 1) {
+        rep.additionalRemovedTrackIds = constituentIds.slice(1);
+      }
 
       commitReplacement(rep);
       replacements.push(rep);
@@ -283,7 +413,7 @@ export function planDdrTuning(
         for (const act of [actP, actN]) {
           if (!act) continue;
           for (const rep of act.replacements) {
-            rollbackReplacement(rep, trackById.get(rep.removedTrackId));
+            rollbackReplacement(rep);
           }
         }
         actions.length = actionsStartLen;
@@ -451,6 +581,9 @@ export function applyTuningPlanToSnapshot(
   for (const act of plan.actions) {
     for (const rep of act.replacements) {
       removedIds.add(rep.removedTrackId);
+      for (const extraId of rep.additionalRemovedTrackIds ?? []) {
+        removedIds.add(extraId);
+      }
       rep.newSegments.forEach((seg, idx) => {
         addedTracks.push({
           id: `${rep.removedTrackId}_serp_${idx}`,
