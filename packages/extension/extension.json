@@ -2,8 +2,8 @@
   "name": "jlc-ddr-tuner",
   "uuid": "9f4e2a8c7d1b4e6fa239c5810d4b7e21",
   "displayName": "DDR 布线调优助手 (JLC DDR Tuner)",
-  "description": "面向 DDR3/DDR4/LPDDR4X/DDR5 高速总线的拓扑提取、飞行时间+封装Pin Delay核查、5维SI诊断、按组勾选45°倒角蛇形绕线、可落地ECO清单、一键多层HDI DRC校准与嘉立创叠层阻抗速算工作台。",
-  "version": "1.1.0",
+  "description": "面向 DDR3/DDR4/LPDDR4X/DDR5 高速总线的全栈工作台：自动识别协议、飞行时间+Vivado封装Pin Delay核查、5维SI诊断、同字节组DQ Pin-Swap线序顾问、按组勾选45°倒角蛇形绕线（含差分局部相位补偿）、P0/P1/P2 ECO清单、多层HDI DRC校准与嘉立创叠层阻抗速算。",
+  "version": "1.2.0",
   "publisher": "JLC DDR Tuner Team",
   "license": "MIT",
   "engines": {

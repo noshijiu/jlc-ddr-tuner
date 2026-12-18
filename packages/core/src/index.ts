@@ -5,6 +5,7 @@ export * from './geometry/geom.js';
 export * from './physics/stackup.js';
 export * from './physics/jlcStackups.js';
 export * from './topology/extractor.js';
+export * from './topology/pinSwap.js';
 export * from './audit/timing.js';
 export * from './audit/crosstalk.js';
 export * from './audit/referencePlane.js';

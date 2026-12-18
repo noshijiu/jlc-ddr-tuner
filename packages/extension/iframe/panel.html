@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <title>DDR 布线调优工作台 v1.1.0</title>
+  <title>DDR 布线调优工作台 v1.2.0</title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; padding: 12px; font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #0b1220; color: #f1f5f9; font-size: 12px; }
@@ -63,7 +63,7 @@
 <body>
   <h1>
     <span>⚡ 嘉立创EDA DDR 布线调优工作台</span>
-    <span class="ver">v1.1.0</span>
+    <span class="ver">v1.2.0</span>
   </h1>
 
   <div class="toolbar">
@@ -97,8 +97,9 @@
   <div class="tabs">
     <button class="tab-btn active" data-tab="eco">总览 &amp; ECO</button>
     <button class="tab-btn" data-tab="nets">长度明细 &amp; 勾选绕线</button>
-    <button class="tab-btn" data-tab="pkg">封装延时导入</button>
-    <button class="tab-btn" data-tab="imp">嘉立创阻抗速算</button>
+    <button class="tab-btn" data-tab="pkg">封装延时</button>
+    <button class="tab-btn" data-tab="imp">阻抗速算</button>
+    <button class="tab-btn" data-tab="rules">Pin-Swap &amp; 规则</button>
   </div>
 
   <!-- TAB 1: Overview & ECO -->
@@ -202,6 +203,30 @@
       <button id="btnImpPreset40" class="mini-btn">DDR4/DDR5 (40Ω/80Ω)</button>
     </div>
     <div id="impResultBox"></div>
+  </div>
+
+  <!-- TAB 5: JEDEC DQ Pin-Swap Advisor & Custom Company Rules (localStorage persisted) -->
+  <div id="pane-rules" class="tab-pane">
+    <div style="font-weight:700;color:#38bdf8;margin-bottom:6px;">🔀 JEDEC 同字节组 DQ Pin-Swap 线序建议</div>
+    <div id="pinSwapList" class="list-scroll" style="max-height:170px;margin-bottom:12px;">
+      <div style="color:#94a3b8;font-size:11px;padding:8px;">点击「1. 扫描核查」后自动检测同 Byte Lane 内的 DQ 交叉走线。</div>
+    </div>
+
+    <div style="font-weight:700;color:#38bdf8;margin-bottom:6px;">⚙️ 自定义公司规范参数（自动本地持久化）</div>
+    <div class="field-grid">
+      <div class="field"><label>字节组最大偏斜 (ps，留空用默认)</label><input id="ruleByteSkew" type="number" step="0.5" placeholder="默认按协议" /></div>
+      <div class="field"><label>差分对内最大偏斜 (ps)</label><input id="ruleDiffSkew" type="number" step="0.2" placeholder="默认按协议" /></div>
+      <div class="field"><label>ADDR/CMD 最大偏斜 (ps)</label><input id="ruleCaSkew" type="number" step="1" placeholder="默认按协议" /></div>
+      <div class="field"><label>蛇形最小避障间距 (mil)</label><input id="ruleClearance" type="number" step="0.5" placeholder="默认按协议" /></div>
+      <div class="field"><label>蛇形节距倍数 (xW，建议 ≥3)</label><input id="rulePitchMult" type="number" step="0.2" placeholder="默认按协议" /></div>
+      <div class="field"><label>蛇形最大幅值 (mil)</label><input id="ruleMaxAmp" type="number" step="5" placeholder="默认按协议" /></div>
+    </div>
+    <div class="toolbar">
+      <button id="btnSaveRules" class="primary">保存并重新扫描</button>
+      <button id="btnResetRules">恢复协议默认</button>
+      <button id="btnExportRules" class="mini-btn">导出 rules.json</button>
+    </div>
+    <div id="rulesBadge" class="hint">当前使用 JEDEC 协议默认约束（保存后自动记忆，下次打开嘉立创EDA免重填）。</div>
   </div>
 
   <script src="./panel.bundle.js"></script>

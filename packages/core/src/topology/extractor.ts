@@ -67,9 +67,9 @@ export function classifyDdrNet(rawNet: string): NetClassification {
     .replace(/^S(?=DQS\d*)/i, '')
     .replace(/^SD(?=CLK\d*|CK\d*|BA\d|CKE\d*|WE)/i, '');
 
-  // Extract optional dual-channel tag for LPDDR4/LPDDR4X/DDR5 (e.g. CHA_DQ0, CHB_CA2, CH0_DQS0_T, DQ0_A, DQS0_B_T)
+  // Extract optional dual-channel / DDR5 sub-channel tag (e.g. CHA_DQ0, SUBA_CA12, SCB_DQS0_T, DQ0_A)
   let channel: string | undefined;
-  const chPrefix = stripped.match(/^(?:CH|CHANNEL)[_-]?([AB01])[_-](.+)$/i);
+  const chPrefix = stripped.match(/^(?:CH|CHANNEL|SUB|SC)[_-]?([AB01])[_-](.+)$/i);
   if (chPrefix) {
     channel = chPrefix[1].toUpperCase();
     stripped = chPrefix[2];

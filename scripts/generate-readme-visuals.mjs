@@ -142,8 +142,10 @@ const svg2 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 470" wid
 </svg>`;
 fs.writeFileSync(path.join(assetsDir, 'ddr3-flyby-si-showcase.svg'), svg2, 'utf8');
 
-// 3. Multi-benchmark Skew Convergence Bar Chart
+// 3. Multi-benchmark Skew Convergence Bar Chart (All 5 Live JLCEDA Pro Benchmarks: DDR3 / DDR4 / LPDDR4X / DDR5)
 const tbClosed = JSON.parse(fs.readFileSync('benchmarks/ddr3-tbranch-dual-dram/closed-loop.json', 'utf8'));
+const lpClosed = JSON.parse(fs.readFileSync('benchmarks/lpddr4x-dualch-6layer/closed-loop.json', 'utf8'));
+const d5Closed = JSON.parse(fs.readFileSync('benchmarks/ddr5-subch-8layer/closed-loop.json', 'utf8'));
 const bars = [
   { label: 'DDR3 Fly-by: Diff Skew (ps)', before: flyClosed.comparison.before.summary.worstDiffSkewPs, after: flyClosed.comparison.after.summary.worstDiffSkewPs, limit: 8 },
   { label: 'DDR3 Fly-by: CA-CLK Skew (ps)', before: flyClosed.comparison.before.summary.worstAddrCmdSkewPs, after: flyClosed.comparison.after.summary.worstAddrCmdSkewPs, limit: 40 },
@@ -152,13 +154,18 @@ const bars = [
   { label: 'DDR4 6L: CA-CLK Skew (ps)', before: ddr4Closed.comparison.before.summary.worstAddrCmdSkewPs, after: ddr4Closed.comparison.after.summary.worstAddrCmdSkewPs, limit: 30 },
   { label: 'DDR3 T-Branch: Byte Skew (ps)', before: tbClosed.comparison.before.summary.worstIntraByteSkewPs, after: tbClosed.comparison.after.summary.worstIntraByteSkewPs, limit: 25 },
   { label: 'DDR3 T-Branch: Diff Skew (ps)', before: tbClosed.comparison.before.summary.worstDiffSkewPs, after: tbClosed.comparison.after.summary.worstDiffSkewPs, limit: 10 },
-  { label: 'DDR3 T-Branch: CA-CLK Skew (ps)', before: tbClosed.comparison.before.summary.worstAddrCmdSkewPs, after: tbClosed.comparison.after.summary.worstAddrCmdSkewPs, limit: 50 },
+  { label: 'LPDDR4X 6L DualCh: Byte (ps)', before: lpClosed.comparison.before.summary.worstIntraByteSkewPs, after: lpClosed.comparison.after.summary.worstIntraByteSkewPs, limit: 5 },
+  { label: 'LPDDR4X 6L DualCh: Diff (ps)', before: lpClosed.comparison.before.summary.worstDiffSkewPs, after: lpClosed.comparison.after.summary.worstDiffSkewPs, limit: 2 },
+  { label: 'LPDDR4X 6L DualCh: CA (ps)', before: lpClosed.comparison.before.summary.worstAddrCmdSkewPs, after: lpClosed.comparison.after.summary.worstAddrCmdSkewPs, limit: 10 },
+  { label: 'DDR5 8L SubCh: Byte (ps)', before: d5Closed.comparison.before.summary.worstIntraByteSkewPs, after: d5Closed.comparison.after.summary.worstIntraByteSkewPs, limit: 5 },
+  { label: 'DDR5 8L SubCh: Diff (ps)', before: d5Closed.comparison.before.summary.worstDiffSkewPs, after: d5Closed.comparison.after.summary.worstDiffSkewPs, limit: 2 },
+  { label: 'DDR5 8L SubCh: CA (ps)', before: d5Closed.comparison.before.summary.worstAddrCmdSkewPs, after: d5Closed.comparison.after.summary.worstAddrCmdSkewPs, limit: 12 },
 ];
 
-const maxVal = 62;
+const maxVal = 92;
 const chartX = 270;
 const chartW = 680;
-const rowH = 38;
+const rowH = 36;
 const svg3Rows = bars.map((b, i) => {
   const y = 78 + i * rowH;
   const bw = Math.max(4, (b.before / maxVal) * chartW);
@@ -176,7 +183,7 @@ const svg3Rows = bars.map((b, i) => {
 
 const svg3 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 ${98 + bars.length * rowH}" width="1120" height="${98 + bars.length * rowH}">
   <rect width="1120" height="${98 + bars.length * rowH}" fill="#0f172a" rx="14"/>
-  <text x="24" y="34" fill="#f8fafc" font-size="16" font-weight="700" font-family="system-ui,sans-serif">Measured Timing Skew Convergence Across All 3 Live JLCEDA Pro (.eprj3) Benchmarks</text>
+  <text x="24" y="34" fill="#f8fafc" font-size="16" font-weight="700" font-family="system-ui,sans-serif">Measured Timing Skew Convergence Across All 5 Live JLCEDA Pro (.eprj3) Benchmarks (DDR3–DDR5)</text>
   <g transform="translate(24,56)" font-family="system-ui,sans-serif" font-size="11.5" fill="#94a3b8">
     <rect x="0" y="-10" width="12" height="10" rx="2" fill="#ef4444"/><text x="18" y="-1">Before Tuning</text>
     <rect x="120" y="-10" width="12" height="10" rx="2" fill="#22c55e"/><text x="138" y="-1">After Live JLCEDA Pro Serpentine Writeback</text>

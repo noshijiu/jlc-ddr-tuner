@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  analyzePinSwapOpportunities,
   applyTuningPlanToSnapshot,
   auditDdrPcb,
   buildLayerPhysicsModels,
@@ -9,8 +10,10 @@ import {
   classifyDdrNet,
   compareAuditReports,
   detectRecommendedDdrStandard,
+  extractDdrTopologies,
   formatEcoChecklistCsv,
   formatEcoChecklistMarkdown,
+  formatPinSwapMarkdown,
   generateEcoChecklist,
   generateHtmlReport,
   getDdrRuleProfile,
@@ -19,6 +22,7 @@ import {
   parsePackageDelayTable,
   planDdrTuning,
   solveJlcImpedanceWidth,
+  solveTargetWidthForLayer,
   type PcbSnapshot,
 } from '../src/index.js';
 
@@ -519,4 +523,104 @@ test('Dual-channel LPDDR4X-4266 channel-aware CLK<->CA and CLK<->DQS Write-Level
   const rep = auditDdrPcb(dualBoard, { standard: 'LPDDR4X-4266' });
   assert.equal(rep.summary.worstAddrCmdSkewPs, 0, 'Both CHA_CA0 and CHB_CA0 match their own channel CLK');
   assert.equal(rep.summary.timingFailCount, 0, 'Channel-aware Write-Leveling must compare CHB_CLK - CHB_DQS0');
+});
+
+test('solveTargetWidthForLayer inverse-solves exact board stackup width and populates actionable impedance ECO', () => {
+  const board = createSyntheticFlyByBoard();
+  const models = buildLayerPhysicsModels(board.stackup);
+  const topModel = models.get(1)!;
+  const solved50 = solveTargetWidthForLayer(topModel, 50);
+  assert.ok(Math.abs(solved50.actualZ0Ohm - 50) <= 0.6, `Expected solved Z0 ~50Ω, got ${solved50.actualZ0Ohm}`);
+  assert.ok(solved50.widthMil >= 4 && solved50.widthMil <= 12);
+
+  // Force DDR_DQ0 to an intentionally wide 15 mil trace (low Z0) -> impedance finding must quote exact mil & mm fix
+  const dq0 = board.tracks.find((t) => t.net === 'DDR_DQ0')!;
+  dq0.width = 15;
+  const rep = auditDdrPcb(board, { standard: 'DDR3-1600' });
+  const impFinding = rep.terminationFindings.find((f) => f.net === 'DDR_DQ0' && f.issue === 'impedance-mismatch');
+  assert.ok(impFinding, 'Wide 15 mil trace must trigger impedance-mismatch finding');
+  assert.ok(impFinding.recommendation.includes('mil') && impFinding.recommendation.includes('mm'), 'Impedance recommendation must provide exact solved mil & mm width');
+});
+
+test('Differential localized phase-bump solver keeps differential pair skew < 0.5 ps with compact localized bump', () => {
+  const board = createSyntheticFlyByBoard();
+  const plan = planDdrTuning(board, { standard: 'DDR3-1600' });
+  const dqsAction = plan.actions.find((a) => a.reason === 'diff-intra-pair');
+  assert.ok(dqsAction && dqsAction.replacements.length > 0, 'Expected differential intra-pair phase-bump action');
+  const after = auditDdrPcb(applyTuningPlanToSnapshot(board, plan), { standard: 'DDR3-1600' });
+  assert.ok(after.summary.worstDiffSkewPs <= 0.5, `Expected diff skew <= 0.5ps, got ${after.summary.worstDiffSkewPs}`);
+});
+
+test('DDR5 SUBA/SUBB dual sub-channel naming and AUTO standard detection', () => {
+  const subADq = classifyDdrNet('DDR5_SUBA_DQ0');
+  const subBDq = classifyDdrNet('DDR5_SUBB_DQ0');
+  const subBCa = classifyDdrNet('DDR5_SUBB_CA13');
+  assert.equal(subADq.channel, 'A');
+  assert.equal(subADq.byteLane, 0);
+  assert.equal(subBDq.channel, 'B');
+  assert.equal(subBDq.byteLane, 2);
+  assert.equal(subBCa.groupKind, 'ADDR');
+  assert.equal(subBCa.channel, 'B');
+
+  const base = createSyntheticFlyByBoard();
+  const ddr5Snap: PcbSnapshot = {
+    ...base,
+    projectName: 'Server_DDR5_4800',
+    tracks: [{ id: 'd5', net: 'DDR5_SUBB_CA12', layer: 1, start: { x: 0, y: 0 }, end: { x: 200, y: 0 }, width: 6 }],
+  };
+  assert.equal(detectRecommendedDdrStandard(ddr5Snap).standard, 'DDR5-4800');
+});
+
+test('JEDEC intra-byte DQ Pin-Swap advisor detects crossing DQ pairs while strictly excluding DQS/DM', () => {
+  const board = createSyntheticFlyByBoard();
+  // Cross DDR_DQ0 and DDR_DQ1 pads on U2 (both in Byte0) -> flightlines strictly intersect!
+  const dq0U2 = board.pads.find((p) => p.net === 'DDR_DQ0' && p.componentDesignator === 'U2')!;
+  const dq1U2 = board.pads.find((p) => p.net === 'DDR_DQ1' && p.componentDesignator === 'U2')!;
+  const tmpY = dq0U2.y;
+  dq0U2.y = dq1U2.y;
+  dq1U2.y = tmpY;
+
+  const topo = extractDdrTopologies(board);
+  const swapRep = analyzePinSwapOpportunities(board, topo.netAnalyses);
+  assert.ok(swapRep.totalSwapsSuggested >= 1, 'Expected at least 1 crossing DQ pin-swap suggestion');
+  const first = swapRep.swaps[0];
+  assert.equal(first.reason, 'crossing-flightlines');
+  assert.ok(
+    (first.netA === 'DDR_DQ0' && first.netB === 'DDR_DQ1') ||
+      (first.netA === 'DDR_DQ1' && first.netB === 'DDR_DQ0'),
+  );
+  // Ensure DQS / DM are NEVER suggested for swap
+  for (const s of swapRep.swaps) {
+    assert.ok(!/DQS|DM/i.test(s.netA) && !/DQS|DM/i.test(s.netB));
+  }
+  const md = formatPinSwapMarkdown(swapRep);
+  assert.ok(md.includes('消除交叉'));
+});
+
+test('HTML Report v2.0 includes interactive SVG zoom/pan, layer toggles, ECO table, and Pin-Swap section', () => {
+  const board = createSyntheticFlyByBoard();
+  const dq0U2 = board.pads.find((p) => p.net === 'DDR_DQ0' && p.componentDesignator === 'U2')!;
+  const dq1U2 = board.pads.find((p) => p.net === 'DDR_DQ1' && p.componentDesignator === 'U2')!;
+  const tmpY = dq0U2.y;
+  dq0U2.y = dq1U2.y;
+  dq1U2.y = tmpY;
+
+  const before = auditDdrPcb(board, { standard: 'DDR3-1600' });
+  const plan = planDdrTuning(board, { standard: 'DDR3-1600' });
+  const afterSnap = applyTuningPlanToSnapshot(board, plan);
+  const after = auditDdrPcb(afterSnap, { standard: 'DDR3-1600' });
+  const cmp = compareAuditReports(before, after);
+  const html = generateHtmlReport({
+    beforeSnapshot: board,
+    afterSnapshot: afterSnap,
+    beforeAudit: before,
+    afterAudit: after,
+    tuningPlan: plan,
+    comparison: cmp,
+  });
+
+  assert.ok(html.includes('toggleVis('), 'HTML v2 must contain layer visibility toggles');
+  assert.ok(html.includes('zoomPcb('), 'HTML v2 must contain SVG zoom controls');
+  assert.ok(html.includes('工程整改清单 ECO'), 'HTML v2 must contain prioritized ECO table');
+  assert.ok(html.includes('DQ Pin-Swap'), 'HTML v2 must contain DQ Pin-Swap section when crossings exist');
 });

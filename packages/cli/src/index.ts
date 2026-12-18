@@ -2,12 +2,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  analyzePinSwapOpportunities,
   applyTuningPlanToSnapshot,
   auditDdrPcb,
   compareAuditReports,
   detectRecommendedDdrStandard,
+  extractDdrTopologies,
   formatEcoChecklistCsv,
   formatEcoChecklistMarkdown,
+  formatPinSwapMarkdown,
   generateEcoChecklist,
   generateHtmlReport,
   listDdrRuleProfiles,
@@ -86,6 +89,12 @@ jlc-ddr-tuner (嘉立创EDA DDR 布线调优助手 CLI) v1.1.0
 
   ddr-tuner eco <project.eprj3 | snapshot.json> [--standard auto] [--pin-delays delays.csv|json] [--session <id>] [--md eco.md] [--csv eco.csv]
       生成按 P0/P1/P2 优先级排序的工程师可落地 ECO 整改清单（含坐标、精确补绕 mil/ps 与可自动修复标记）
+
+  ddr-tuner pin-swap <project.eprj3 | snapshot.json> [--session <id>] [--md swaps.md] [--json swaps.json]
+      基于 JEDEC 同字节组 DQ 合法互换规则，自动检测飞线交叉并生成消除交叉、减少换层过孔的 Pin-Swap 建议
+
+  ddr-tuner batch-audit <directory> [--min-score 80] [--md report.md] [--json report.json]
+      递归扫描目录下所有 PCB 快照（*.snapshot.json），生成团队级多板 DDR 质量门禁汇总矩阵
 
   ddr-tuner tune <project.eprj3 | snapshot.json> [--standard auto] [--nets DQ0,DQ1,...] [--rules rules.json] [--pin-delays delays.csv|json] [--session <id>] [--apply] [--no-sync-rules] [--html report.html] [--json out.json]
       生成无 DRC 冲突的 45° 倒角蛇形绕线方案（支持 --nets 选择性调优）；添加 --apply 事务性写回嘉立创EDA 并执行 DRC 复核与前后闭环对比
@@ -236,6 +245,93 @@ async function main(): Promise<void> {
     pinDelaysOverride
       ? { ...snap, packageDelaysPs: { ...(snap.packageDelaysPs ?? {}), ...pinDelaysOverride } }
       : snap;
+
+  if (command === 'pin-swap') {
+    const resolved = await resolveSnapshot(positional[0], sessionId);
+    const snapshot = mergePinDelays(resolved.snapshot);
+    const topo = extractDdrTopologies(snapshot);
+    const swapRep = analyzePinSwapOpportunities(snapshot, topo.netAnalyses);
+    const md = formatPinSwapMarkdown(swapRep);
+    console.log(md);
+    if (typeof flags.md === 'string') {
+      fs.mkdirSync(path.dirname(path.resolve(flags.md)), { recursive: true });
+      fs.writeFileSync(flags.md, md, 'utf8');
+      console.log(`✓ Pin-Swap Markdown 已写入: ${flags.md}`);
+    }
+    if (typeof flags.json === 'string') {
+      fs.mkdirSync(path.dirname(path.resolve(flags.json)), { recursive: true });
+      fs.writeFileSync(flags.json, JSON.stringify(swapRep, null, 2), 'utf8');
+      console.log(`✓ Pin-Swap JSON 已写入: ${flags.json}`);
+    }
+    return;
+  }
+
+  if (command === 'batch-audit') {
+    const rootDir = path.resolve(positional[0] ?? '.');
+    const minScore = typeof flags['min-score'] === 'string' ? Number(flags['min-score']) : 80;
+    const foundFiles: string[] = [];
+    const walk = (dir: string) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (ent.name === 'node_modules' || ent.name === '.git' || ent.name === 'dist') continue;
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) walk(full);
+        else if (ent.isFile() && ent.name.endsWith('.snapshot.json')) foundFiles.push(full);
+      }
+    };
+    walk(rootDir);
+    foundFiles.sort();
+    const rows: Array<{
+      file: string;
+      project: string;
+      standard: DdrStandard;
+      score: number;
+      byteSkewPs: number;
+      diffSkewPs: number;
+      caSkewPs: number;
+      drc: number;
+      swaps: number;
+      pass: boolean;
+    }> = [];
+    for (const file of foundFiles) {
+      const snap = loadSnapshotFromFile(file);
+      const std = rawStandard.toLowerCase() === 'auto' ? detectRecommendedDdrStandard(snap).standard : (rawStandard as DdrStandard);
+      const rep = auditDdrPcb(snap, { standard: std, profileOverrides });
+      const swapRep = analyzePinSwapOpportunities(snap, rep.netAnalyses);
+      rows.push({
+        file: path.relative(rootDir, file).replace(/\\/g, '/'),
+        project: rep.projectName,
+        standard: std,
+        score: rep.score,
+        byteSkewPs: rep.summary.worstIntraByteSkewPs,
+        diffSkewPs: rep.summary.worstDiffSkewPs,
+        caSkewPs: rep.summary.worstAddrCmdSkewPs,
+        drc: rep.summary.nativeDrcViolationCount,
+        swaps: swapRep.totalSwapsSuggested,
+        pass: rep.score >= minScore && rep.summary.nativeDrcViolationCount === 0,
+      });
+    }
+    const mdLines = [
+      `# 多板 DDR 批量审计汇总 (${rows.length} 套工程)`,
+      '',
+      '| 工程快照 | 识别协议 | 评分 | 字节组偏斜 | 差分偏斜 | CA 偏斜 | 原生 DRC | 可优化 Pin-Swap | 状态 |',
+      '| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |',
+      ...rows.map(
+        (r) =>
+          `| \`${r.file}\` | ${r.standard} | **${r.score}** | ${r.byteSkewPs} ps | ${r.diffSkewPs} ps | ${r.caSkewPs} ps | ${r.drc} | ${r.swaps} | ${r.pass ? '✅ PASS' : '⚠ CHECK'} |`,
+      ),
+    ];
+    const md = mdLines.join('\n');
+    console.log(md);
+    if (typeof flags.md === 'string') {
+      fs.mkdirSync(path.dirname(path.resolve(flags.md)), { recursive: true });
+      fs.writeFileSync(flags.md, md, 'utf8');
+    }
+    if (typeof flags.json === 'string') {
+      fs.mkdirSync(path.dirname(path.resolve(flags.json)), { recursive: true });
+      fs.writeFileSync(flags.json, JSON.stringify({ minScore, total: rows.length, rows }, null, 2), 'utf8');
+    }
+    return;
+  }
 
   if (command === 'audit' || command === 'ci-check' || command === 'eco') {
     const resolved = await resolveSnapshot(positional[0], sessionId);

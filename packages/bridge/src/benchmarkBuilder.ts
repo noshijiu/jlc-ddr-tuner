@@ -9,7 +9,7 @@ export interface BenchmarkSpec {
   projectFriendlyName: string;
   projectSlug: string;
   standard: DdrStandard;
-  copperLayers: 4 | 6;
+  copperLayers: 4 | 6 | 8;
   boardWidthMil: number;
   boardHeightMil: number;
   description: string;
@@ -636,8 +636,154 @@ export function buildLpddr4xDualChSpec(): BenchmarkSpec {
   };
 }
 
+/**
+ * Benchmark 5: 8-Layer Dual Sub-Channel DDR5-4800 (JLC08161H-3313 stackup)
+ * Showcases DDR5 Sub-Channel A (L1 Microstrip) & Sub-Channel B (L17 Inner Stripline),
+ * CA0..CA12 multiplexed address bus, 40 ohm Z0 / 80 ohm Zdiff, on-die CA ODT (no external VTT),
+ * and ultra-tight +/-5ps intra-byte & <=2ps differential skew!
+ */
+export function buildDdr5SubCh8LayerSpec(): BenchmarkSpec {
+  const pads: BenchmarkSpec['pads'] = [];
+  const tracks: BenchmarkSpec['tracks'] = [];
+  const vias: BenchmarkSpec['vias'] = [];
+
+  const addSeg = (net: string, layer: number, x1: number, y1: number, x2: number, y2: number, width = 8.5) => {
+    tracks.push({ net, layer, x1, y1, x2, y2, width });
+  };
+
+  const addViaRouted = (net: string, y: number, endX: number, innerLayer: number, pin: string, viaShiftX = 0) => {
+    const v1x = 640 + viaShiftX;
+    const v2x = endX - 120 - viaShiftX;
+    pads.push(
+      { comp: 'U1', pin, net, layer: 1, x: 520, y, size: 12 },
+      { comp: 'U3', pin, net, layer: 1, x: endX, y, size: 12 },
+    );
+    vias.push(
+      { net, x: v1x, y, hole: 10, diameter: 20 },
+      { net, x: v2x, y, hole: 10, diameter: 20 },
+    );
+    addSeg(net, 1, 520, y, v1x, y, 8.5);
+    addSeg(net, innerLayer, v1x, y, v2x, y, 7.8);
+    addSeg(net, 1, v2x, y, endX, y, 8.5);
+  };
+
+  // --- SUB-CHANNEL A (Top L1 Microstrip, W=8.5 mil ~41 ohm on 8L 3313 -> U2) ---
+  pads.push(
+    { comp: 'U1', pin: 'A1', net: 'DDR5_SUBA_DQS0_T', layer: 1, x: 520, y: 400, size: 12 },
+    { comp: 'U2', pin: 'G3', net: 'DDR5_SUBA_DQS0_T', layer: 1, x: 2140, y: 400, size: 12 },
+    { comp: 'U1', pin: 'A2', net: 'DDR5_SUBA_DQS0_C', layer: 1, x: 520, y: 428, size: 12 },
+    { comp: 'U2', pin: 'F3', net: 'DDR5_SUBA_DQS0_C', layer: 1, x: 2085, y: 428, size: 12 },
+  );
+  addSeg('DDR5_SUBA_DQS0_T', 1, 520, 400, 2140, 400, 8.5);
+  addSeg('DDR5_SUBA_DQS0_C', 1, 520, 428, 2085, 428, 8.5);
+
+  const subADq = [
+    { net: 'DDR5_SUBA_DQ0', y: 520, endX: 1940, pin: 'B1' },
+    { net: 'DDR5_SUBA_DQ1', y: 620, endX: 1980, pin: 'B2' },
+    { net: 'DDR5_SUBA_DQ2', y: 720, endX: 1900, pin: 'B3' },
+    { net: 'DDR5_SUBA_DQ3', y: 820, endX: 2010, pin: 'B4' },
+    { net: 'DDR5_SUBA_DM0', y: 920, endX: 1960, pin: 'B5' },
+  ];
+  for (const item of subADq) {
+    pads.push(
+      { comp: 'U1', pin: item.pin, net: item.net, layer: 1, x: 520, y: item.y, size: 12 },
+      { comp: 'U2', pin: item.pin, net: item.net, layer: 1, x: item.endX, y: item.y, size: 12 },
+    );
+    addSeg(item.net, 1, 520, item.y, item.endX, item.y, 8.5);
+  }
+
+  pads.push(
+    { comp: 'U1', pin: 'C1', net: 'DDR5_SUBA_CLK_T', layer: 1, x: 520, y: 1040, size: 12 },
+    { comp: 'U2', pin: 'K7', net: 'DDR5_SUBA_CLK_T', layer: 1, x: 2200, y: 1040, size: 12 },
+    { comp: 'U1', pin: 'C2', net: 'DDR5_SUBA_CLK_C', layer: 1, x: 520, y: 1068, size: 12 },
+    { comp: 'U2', pin: 'K8', net: 'DDR5_SUBA_CLK_C', layer: 1, x: 2145, y: 1068, size: 12 },
+  );
+  addSeg('DDR5_SUBA_CLK_T', 1, 520, 1040, 2200, 1040, 8.5);
+  addSeg('DDR5_SUBA_CLK_C', 1, 520, 1068, 2145, 1068, 8.5);
+
+  const subACa = [
+    { net: 'DDR5_SUBA_CA0', y: 1170, endX: 2000, pin: 'C3' },
+    { net: 'DDR5_SUBA_CA6', y: 1270, endX: 1960, pin: 'C4' },
+    { net: 'DDR5_SUBA_CA12', y: 1370, endX: 2020, pin: 'C5' },
+    { net: 'DDR5_SUBA_CS0_N', y: 1470, endX: 1980, pin: 'C6' },
+  ];
+  for (const item of subACa) {
+    pads.push(
+      { comp: 'U1', pin: item.pin, net: item.net, layer: 1, x: 520, y: item.y, size: 12 },
+      { comp: 'U2', pin: item.pin, net: item.net, layer: 1, x: item.endX, y: item.y, size: 12 },
+    );
+    addSeg(item.net, 1, 520, item.y, item.endX, item.y, 8.5);
+  }
+
+  // --- SUB-CHANNEL B (Inner L17 Stripline W=5.2 mil ~40 ohm on 8L 3313 -> U3) ---
+  addViaRouted('DDR5_SUBB_DQS0_T', 1640, 2240, 17, 'D1', 0);
+  addViaRouted('DDR5_SUBB_DQS0_C', 1676, 2185, 17, 'D2', 36);
+  addViaRouted('DDR5_SUBB_DQ0', 1780, 2060, 17, 'D3', 0);
+  addViaRouted('DDR5_SUBB_DQ1', 1880, 2020, 17, 'D4', 0);
+  addViaRouted('DDR5_SUBB_DQ2', 1980, 2080, 17, 'D5', 0);
+  addViaRouted('DDR5_SUBB_DQ3', 2080, 2040, 17, 'D6', 0);
+
+  addViaRouted('DDR5_SUBB_CLK_T', 2220, 2320, 17, 'E1', 0);
+  addViaRouted('DDR5_SUBB_CLK_C', 2256, 2270, 17, 'E2', 36);
+  addViaRouted('DDR5_SUBB_CA0', 2380, 2140, 17, 'E3', 0);
+  addViaRouted('DDR5_SUBB_CA11', 2480, 2100, 17, 'E4', 0);
+  addViaRouted('DDR5_SUBB_CA13', 2580, 2160, 17, 'E5', 0);
+  addViaRouted('DDR5_SUBB_CS0_N', 2680, 2120, 17, 'E6', 0);
+
+  // GND & VDD_1V1 stitching
+  pads.push(
+    { comp: 'U1', pin: 'GND1', net: 'GND', layer: 1, x: 380, y: 290, size: 12 },
+    { comp: 'U2', pin: 'GND1', net: 'GND', layer: 1, x: 2350, y: 290, size: 12 },
+    { comp: 'U3', pin: 'GND1', net: 'GND', layer: 1, x: 2350, y: 2780, size: 12 },
+    { comp: 'U1', pin: 'VDD1', net: 'VDD_1V1', layer: 1, x: 380, y: 350, size: 12 },
+  );
+  addSeg('GND', 1, 380, 290, 2350, 290, 12);
+  addSeg('GND', 1, 2350, 290, 2350, 2780, 12);
+  addSeg('GND', 1, 2300, 2780, 2350, 2780, 12);
+  addSeg('VDD_1V1', 1, 380, 350, 430, 350, 12);
+  vias.push(
+    { net: 'GND', x: 430, y: 290, hole: 10, diameter: 20 },
+    { net: 'GND', x: 2300, y: 290, hole: 10, diameter: 20 },
+    { net: 'GND', x: 2300, y: 2780, hole: 10, diameter: 20 },
+    { net: 'VDD_1V1', x: 430, y: 350, hole: 10, diameter: 20 },
+  );
+
+  return {
+    id: 'ddr5-subch-8layer',
+    projectFriendlyName: 'DDR5_4800_DualSubCh_8Layer_Benchmark',
+    projectSlug: 'ddr5-subch-8layer',
+    standard: 'DDR5-4800',
+    copperLayers: 8,
+    boardWidthMil: 3000,
+    boardHeightMil: 3000,
+    description:
+      '8-Layer Dual Sub-Channel DDR5-4800 (JLC08161H-3313) board with independent SUBA/SUBB clocks, CA0..CA13, L1+L17 stripline, and on-die ODT.',
+    components: [
+      { designator: 'U1', role: 'controller', name: 'EPYC_HOST_SOC', box: { x: 260, y: 340, w: 300, h: 2460 } },
+      { designator: 'U2', role: 'dram', name: 'MT60B2G8_DDR5_SUBA', box: { x: 1840, y: 340, w: 580, h: 1200 } },
+      { designator: 'U3', role: 'dram', name: 'MT60B2G8_DDR5_SUBB', box: { x: 1840, y: 1580, w: 580, h: 1220 } },
+    ],
+    pads,
+    vias,
+    tracks,
+    pours: [
+      // 8-layer JLC08161H-3313 reference planes: L15(GND), L16(PWR), L18(GND), L20(GND)
+      { net: 'GND', layer: 15, name: 'L2_GND_PLANE', x: 160, y: 200, w: 2680, h: 2660 },
+      { net: 'VDD_1V1', layer: 16, name: 'L3_VDD1V1_PLANE', x: 160, y: 200, w: 2680, h: 2660 },
+      { net: 'GND', layer: 18, name: 'L5_GND_PLANE', x: 160, y: 200, w: 2680, h: 2660 },
+      { net: 'GND', layer: 20, name: 'L7_GND_PLANE', x: 160, y: 200, w: 2680, h: 2660 },
+    ],
+  };
+}
+
 export function getAllBenchmarkSpecs(): BenchmarkSpec[] {
-  return [buildDdr3FlyBySpec(), buildDdr4P2PX16Spec(), buildDdr3TBranchSpec(), buildLpddr4xDualChSpec()];
+  return [
+    buildDdr3FlyBySpec(),
+    buildDdr4P2PX16Spec(),
+    buildDdr3TBranchSpec(),
+    buildLpddr4xDualChSpec(),
+    buildDdr5SubCh8LayerSpec(),
+  ];
 }
 
 const CREATE_BENCHMARK_IN_EDA_JS = `

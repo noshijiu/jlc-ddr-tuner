@@ -9,7 +9,7 @@
 >
 > 参赛话题：#嘉立创EDA AI生态热身赛
 >
-> 面向 **DDR3 / DDR4 / LPDDR4 / LPDDR4X / DDR5 高速源同步总线** 的全栈布线调优工作台：一套零依赖物理与几何核心引擎（`@jlc-ddr-tuner/core`）同时驱动 **CLI 命令行与 CI 门禁**、**9 工具 AI Agent MCP Server**、**嘉立创EDA专业版 4 标签页原生工作台插件 (`.eext` v1.1.0)** 以及 **零依赖交互式 SVG+HTML 闭环分析报告**。
+> 面向 **DDR3 / DDR4 / LPDDR4 / LPDDR4X / DDR5 高速源同步总线** 的生产级全栈布线调优工作台（`v1.2.0`）：一套零依赖物理与几何核心引擎（`@jlc-ddr-tuner/core`）同时驱动 **CLI 命令行与多板 CI 门禁**、**10 工具 AI Agent MCP Server**、**嘉立创EDA专业版 5 标签页原生工作台插件 (`.eext` v1.2.0)** 以及 **零依赖交互式 SVG+HTML v2.0 闭环报告**（支持滚轮缩放/拖拽、按层开关、ECO 整改清单与 DQ Pin-Swap 建议）。
 
 ---
 
@@ -21,7 +21,7 @@
 ### 2. 4 层 DDR3-1600 Fly-by 双颗粒 SI 缺陷定位（跨分割 + 3W 串扰 + VTT）与无碰撞绕线
 ![DDR3-1600 Fly-by SI诊断与避障绕线](docs/assets/ddr3-flyby-si-showcase.svg)
 
-### 3. 三套实机 `.eprj3` 基准板时序偏斜收敛统计
+### 3. 五套实机 `.eprj3` 基准板（DDR3–DDR5）时序偏斜收敛统计
 ![实测时序偏斜收敛对比](docs/assets/skew-convergence-chart.svg)
 
 ---
@@ -40,11 +40,11 @@ DDR3 / DDR4 接口频率高、时序窗口极窄，传统人工拉蛇形线或�
 
 | 模块 | 包名 / 产物 | 核心能力 |
 | :--- | :--- | :--- |
-| **物理与算法核心** | `@jlc-ddr-tuner/core` | Hammerstad-Jensen 微带线 / Cohn 偏心带状线阻抗与飞行时间模型、嘉立创 4/6/8 层（`7628/3313`）标准叠层阻抗线宽反算器、Vivado/CSV 芯片封装 Pin Delay 解析、DDR3/DDR4/LPDDR4/LPDDR4X/DDR5（含双通道 `CHA/CHB`）自动识别与拓扑提取、5 维 SI/时序核查、按网络白名单 (`targetNets`) 45° 倒角避障蛇形求解、P0/P1/P2 可落地 ECO 清单与交互式 HTML+SVG 报告 |
-| **嘉立创EDA 桥接层** | `@jlc-ddr-tuner/bridge` | 自动检测 `lceda-pro` / `easyeda-pro` CLI，全量提取叠层/导线/圆弧/过孔/焊盘/覆铜/禁布区/DRC，`beginCommandGroup / commitCommandGroup / rollbackCommandGroup` 原子事务写回 + 覆铜重建 + 基准工程生成 |
-| **命令行 & CI 工具** | `@jlc-ddr-tuner/cli` (`ddr-tuner`) | `doctor`、`profiles`、`impedance`、`calibrate-drc`、`audit`、`eco`、`tune (--nets --apply)`、`ci-check`、`benchmark-gen`，支持 `--standard auto`、Vivado `.csv` `--pin-delays` 与 `--rules` 自定义覆盖 |
-| **MCP Server** | `@jlc-ddr-tuner/mcp` (`ddr-tuner-mcp`) | 标准 `stdio` MCP 服务，暴露 **9 个工具**（含 `ddr_calibrate_drc`、`ddr_generate_eco`、`ddr_calc_impedance`）供 Claude Code / Cursor / Antigravity / QwenCode 等 AI Agent 直接调用 |
-| **原生 EDA 扩展插件** | [`releases/jlc-ddr-tuner.eext`](releases/jlc-ddr-tuner.eext) | 嘉立创EDA专业版 v1.1.0 四标签页工程师工作台：**总览 & ECO（CSV/Markdown 导出 + 坐标跳转）**、**网络长度/时序明细与按组勾选绕线**、**Vivado/CSV 封装 Pin Delay 导入**、**嘉立创 4/6/8 层叠层阻抗线宽速算**、一键多层 HDI 规则校准与原子撤销 |
+| **物理与算法核心** | `@jlc-ddr-tuner/core` | Hammerstad-Jensen 微带线 / Cohn 偏心带状线阻抗与飞行时间模型、嘉立创 4/6/8 层（`7628/3313`）阻抗线宽反算器、Vivado/CSV 芯片封装 Pin Delay 解析、DDR3/DDR4/LPDDR4/LPDDR4X/DDR5（含双通道 `CHA/CHB` 与 DDR5 `SUBA/SUBB` 独立时钟/Write-Leveling）自动识别、5 维 SI 核查、同字节组 DQ Pin-Swap 顾问、差分局部相位补偿 + 按 `targetNets` 勾选避障蛇形求解、P0/P1/P2 ECO 引擎与交互式 HTML v2.0 报告 |
+| **嘉立创EDA 桥接层** | `@jlc-ddr-tuner/bridge` | 自动检测 `lceda-pro` / `easyeda-pro` CLI，全量提取叠层/导线/圆弧/过孔/焊盘/覆铜/禁布区/DRC，`beginCommandGroup / commitCommandGroup / rollbackCommandGroup` 原子事务写回 + 覆铜重建 + 5 套基准工程生成 |
+| **命令行 & CI 工具** | `@jlc-ddr-tuner/cli` (`ddr-tuner`) | `doctor`、`profiles`、`impedance`、`calibrate-drc`、`audit`、`eco`、`pin-swap`、`batch-audit`、`tune (--nets --apply)`、`ci-check`、`benchmark-gen`，支持 `--standard auto`、Vivado `.csv` `--pin-delays` 与 `--rules` 自定义覆盖 |
+| **MCP Server** | `@jlc-ddr-tuner/mcp` (`ddr-tuner-mcp`) | 标准 `stdio` MCP 服务，暴露 **10 个工具**（含 `ddr_calibrate_drc`、`ddr_generate_eco`、`ddr_calc_impedance`、`ddr_suggest_pin_swaps`）供 Claude Code / Cursor / Antigravity / QwenCode 等 AI Agent 直接调用 |
+| **原生 EDA 扩展插件** | [`releases/jlc-ddr-tuner.eext`](releases/jlc-ddr-tuner.eext) | 嘉立创EDA专业版 **v1.2.0 五标签页工程师工作台**：**总览 & ECO（CSV/Markdown 导出 + 坐标跳转）**、**长度/时序明细与按组勾选绕线**、**Vivado/CSV 封装延时导入**、**嘉立创 4/6/8 层阻抗速算**、**DQ Pin-Swap 顾问 & 自定义规则本地持久化** |
 
 详细算法原理与公式见 [`docs/architecture.md`](docs/architecture.md)，演示脚本见 [`docs/demo-guide.md`](docs/demo-guide.md)。
 
@@ -60,6 +60,7 @@ DDR3 / DDR4 接口频率高、时序窗口极窄，传统人工拉蛇形线或�
 | **`ddr4-p2p-x16-6layer`** | DDR4-2400 · 6L · **P2P 混层** | **0 → 90** (+90) | **46.08 → 0.12 ps** | **12.36 → 0.07 ps** | **41.71 → 0.02 ps** | **-31.08 → +4.93 ps** | 15段→472段 (+3219.0 mil)<br>3差分对 + 3等长组 | **0 违规 / CI-PASS** |
 | **`ddr3-tbranch-dual-dram`** | DDR3-1333 · 4L · **T-Branch** | **55 → 100** (+45) | **42.35 → 0.03 ps** | **30.72 → 0.17 ps** | **22.98 → 0.10 ps** | **-65.09 → +9.83 ps** | 9段→333段 (+2704.4 mil)<br>1差分对 + 2等长组 | **0 违规 / CI-PASS** |
 | **`lpddr4x-dualch-6layer`** | **LPDDR4X-4266** · 6L · **双通道** + RK3588 CSV 封装延时 | **0 → 100** (+100) | **83.30 → 1.50 ps** | **9.81 → 0.36 ps** | **59.70 → 3.06 ps** | **-78.30 → +1.64 ps** | 22段→1,146段 (+6016.9 mil)<br>2差分对 + 4等长组 (`CHA`/`CHB`) | **0 违规 / CI-PASS (100分)** |
+| **`ddr5-subch-8layer`** | **DDR5-4800** · 8L · **双子通道** (`SUBA/SUBB`, `CA0..13`) | **0 → 100** (+100) | **33.02 → 0.12 ps** | **10.60 → 0.00 ps** | **33.01 → 0.01 ps** | **-28.02 → +2.00 ps** | 21段→649段 (+3499.5 mil)<br>4差分对 + 4等长组 (`SUBA`/`SUBB`) | **0 违规 / CI-PASS (100分)** |
 
 > \* **注**：`ddr3-flyby-dual-dram` 刻意植入了 1 处 L2 GND 参考平面跨分割槽（`DDR3_A1`）、1 对紧耦合 3W 串扰通道（`DDR3_DQ6 ↔ DQ7`）以及 1 路缺失末端 VTT 端接（`DDR3_WE_N`），用以验证 SI 风险检出能力与障碍物安全避让：调优器在零碰撞约束下主动避让极窄的 `DQ7` 串扰通道，同时将其余 15 条网络全部收敛至 `< 0.15 ps`。
 

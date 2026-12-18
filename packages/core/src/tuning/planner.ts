@@ -260,6 +260,7 @@ export function planDdrTuning(
         profile,
         layerModel: model,
         ignoredTrackIds: new Set(constituentIds),
+        isDiffPhaseMatch: reason === 'diff-intra-pair',
       });
       if (!rep) continue;
       if (constituentIds.length > 1) {

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
+  analyzePinSwapOpportunities,
   applyTuningPlanToSnapshot,
   auditDdrPcb,
   compareAuditReports,
@@ -13,11 +14,13 @@ import {
   solveJlcImpedanceWidth,
   type AuditComparison,
   type DdrAuditReport,
+  type DdrRuleProfile,
   type DdrStandard,
   type DdrTuningPlan,
   type EcoChecklist,
   type JlcStackupId,
   type PcbSnapshot,
+  type PinSwapReport,
 } from '@jlc-ddr-tuner/core';
 
 declare const eda: any;
@@ -286,6 +289,8 @@ async function extractCurrentPcbSnapshot(): Promise<PcbSnapshot> {
   };
 }
 
+const RULES_STORAGE_KEY = 'jlc_ddr_tuner_custom_rules_v12';
+
 let state: {
   beforeSnapshot?: PcbSnapshot;
   afterSnapshot?: PcbSnapshot;
@@ -294,14 +299,100 @@ let state: {
   plan?: DdrTuningPlan;
   comparison?: AuditComparison;
   eco?: EcoChecklist;
+  pinSwaps?: PinSwapReport;
   activeStandard: DdrStandard;
   selectedNets: Set<string>;
   packageDelaysPs: Record<string, number>;
+  profileOverrides?: Partial<DdrRuleProfile>;
 } = {
   activeStandard: 'DDR3-1600',
   selectedNets: new Set<string>(),
   packageDelaysPs: {},
 };
+
+function readCustomRuleInputs(): Partial<DdrRuleProfile> | undefined {
+  const num = (id: string): number | undefined => {
+    const raw = (el(id) as HTMLInputElement).value.trim();
+    if (!raw) return undefined;
+    const v = Number(raw);
+    return Number.isFinite(v) && v > 0 ? v : undefined;
+  };
+  const byteSkew = num('ruleByteSkew');
+  const diffSkew = num('ruleDiffSkew');
+  const caSkew = num('ruleCaSkew');
+  const clearance = num('ruleClearance');
+  const pitchMult = num('rulePitchMult');
+  const maxAmp = num('ruleMaxAmp');
+
+  const out: Partial<DdrRuleProfile> = {};
+  if (byteSkew !== undefined) out.maxIntraByteSkewPs = byteSkew;
+  if (diffSkew !== undefined) out.maxDiffIntraPairSkewPs = diffSkew;
+  if (caSkew !== undefined) out.maxAddrCmdToClkSkewPs = caSkew;
+  if (clearance !== undefined || pitchMult !== undefined || maxAmp !== undefined) {
+    out.tuning = {
+      ...(clearance !== undefined ? { minClearanceMil: clearance } : {}),
+      ...(pitchMult !== undefined ? { meanderPitchMultiplier: pitchMult } : {}),
+      ...(maxAmp !== undefined ? { maxAmplitudeMil: maxAmp } : {}),
+    } as DdrRuleProfile['tuning'];
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function loadSavedRulesFromStorage(): void {
+  try {
+    const raw = localStorage.getItem(RULES_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Partial<DdrRuleProfile>;
+    state.profileOverrides = parsed;
+    if (parsed.maxIntraByteSkewPs) (el('ruleByteSkew') as HTMLInputElement).value = String(parsed.maxIntraByteSkewPs);
+    if (parsed.maxDiffIntraPairSkewPs) (el('ruleDiffSkew') as HTMLInputElement).value = String(parsed.maxDiffIntraPairSkewPs);
+    if (parsed.maxAddrCmdToClkSkewPs) (el('ruleCaSkew') as HTMLInputElement).value = String(parsed.maxAddrCmdToClkSkewPs);
+    if (parsed.tuning?.minClearanceMil) (el('ruleClearance') as HTMLInputElement).value = String(parsed.tuning.minClearanceMil);
+    if (parsed.tuning?.meanderPitchMultiplier) (el('rulePitchMult') as HTMLInputElement).value = String(parsed.tuning.meanderPitchMultiplier);
+    if (parsed.tuning?.maxAmplitudeMil) (el('ruleMaxAmp') as HTMLInputElement).value = String(parsed.tuning.maxAmplitudeMil);
+    el('rulesBadge').textContent = '✓ 已自动加载上次保存的自定义公司规范参数。';
+    el('rulesBadge').style.color = '#4ade80';
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function renderPinSwaps(): void {
+  const box = el('pinSwapList');
+  const rep = state.pinSwaps;
+  if (!rep) {
+    box.innerHTML = `<div style="color:#94a3b8;font-size:11px;padding:8px;">点击「1. 扫描核查」后自动检测同 Byte Lane 内的 DQ 交叉走线。</div>`;
+    return;
+  }
+  if (rep.swaps.length === 0) {
+    box.innerHTML = `<div class="empty-ok" style="padding:10px;font-size:11px;">✓ 当前同字节组 DQ 走线无交叉，无需 Pin-Swap！</div>`;
+    return;
+  }
+  box.innerHTML = rep.swaps
+    .map(
+      (s) => `
+    <div class="card p1">
+      <div class="card-head"><span class="tag tag-p1">${s.id}</span><strong>${s.netA} ↔ ${s.netB}</strong></div>
+      <div class="card-rec">${s.summary}</div>
+      <div class="card-actions">
+        <button class="mini-btn" data-hl-net="${s.netA}">高亮 ${s.netA}</button>
+        <button class="mini-btn" data-hl-net="${s.netB}">高亮 ${s.netB}</button>
+        ${s.crossingPoint ? `<button class="mini-btn" data-nav-x="${s.crossingPoint.x}" data-nav-y="${s.crossingPoint.y}">定位交叉点</button>` : ''}
+      </div>
+    </div>`,
+    )
+    .join('');
+  box.querySelectorAll<HTMLButtonElement>('[data-hl-net]').forEach((btn) => {
+    btn.onclick = () => void highlightNetOnCanvas(btn.dataset.hlNet!);
+  });
+  box.querySelectorAll<HTMLButtonElement>('[data-nav-x]').forEach((btn) => {
+    btn.onclick = async () => {
+      const x = Number(btn.dataset.navX);
+      const y = Number(btn.dataset.navY);
+      await eda.pcb_Document.navigateToCoordinates(x, y).catch(() => {});
+    };
+  });
+}
 
 function el(id: string): HTMLElement {
   return document.getElementById(id)!;
@@ -468,10 +559,14 @@ function replanForSelection(): void {
   }
   const plan = planDdrTuning(state.beforeSnapshot, {
     standard: state.activeStandard,
+    profileOverrides: state.profileOverrides,
     targetNets,
   });
   const simSnap = applyTuningPlanToSnapshot(state.beforeSnapshot, plan);
-  const simAudit = auditDdrPcb(simSnap, { standard: state.activeStandard });
+  const simAudit = auditDdrPcb(simSnap, {
+    standard: state.activeStandard,
+    profileOverrides: state.profileOverrides,
+  });
   state.plan = plan;
   state.comparison = compareAuditReports(state.beforeAudit, simAudit);
   state.eco = generateEcoChecklist(state.afterAudit ?? state.beforeAudit, plan);
@@ -548,6 +643,7 @@ function renderResults(): void {
   }
 
   renderNetTable();
+  renderPinSwaps();
 }
 
 async function handleScan(): Promise<void> {
@@ -556,13 +652,14 @@ async function handleScan(): Promise<void> {
     const rawSnap = await extractCurrentPcbSnapshot();
     const snap = applyPackageDelaysToSnapshot(rawSnap);
     const { standard: std, autoNote } = resolveStandard(snap);
-    const audit = auditDdrPcb(snap, { standard: std });
+    const audit = auditDdrPcb(snap, { standard: std, profileOverrides: state.profileOverrides });
     const allNets = new Set(audit.netAnalyses.map((n) => n.classification.net));
-    const plan = planDdrTuning(snap, { standard: std });
+    const plan = planDdrTuning(snap, { standard: std, profileOverrides: state.profileOverrides });
     const simSnap = applyTuningPlanToSnapshot(snap, plan);
-    const simAudit = auditDdrPcb(simSnap, { standard: std });
+    const simAudit = auditDdrPcb(simSnap, { standard: std, profileOverrides: state.profileOverrides });
     const cmp = compareAuditReports(audit, simAudit);
     const eco = generateEcoChecklist(audit, plan);
+    const pinSwaps = analyzePinSwapOpportunities(snap, audit.netAnalyses);
 
     state = {
       ...state,
@@ -573,6 +670,7 @@ async function handleScan(): Promise<void> {
       plan,
       comparison: cmp,
       eco,
+      pinSwaps,
       activeStandard: std,
       selectedNets: allNets,
     };
@@ -936,7 +1034,43 @@ function wireTabs(): void {
 
 window.addEventListener('DOMContentLoaded', () => {
   wireTabs();
+  loadSavedRulesFromStorage();
   renderImpedanceCalc();
+
+  el('btnSaveRules').onclick = () => {
+    const ov = readCustomRuleInputs();
+    state.profileOverrides = ov;
+    try {
+      if (ov) localStorage.setItem(RULES_STORAGE_KEY, JSON.stringify(ov));
+      else localStorage.removeItem(RULES_STORAGE_KEY);
+    } catch {}
+    el('rulesBadge').textContent = ov ? '✓ 已保存自定义规范并同步到本地记忆。' : '已切换回协议默认规范。';
+    el('rulesBadge').style.color = '#4ade80';
+    setStatus('✓ 已更新自定义约束参数，正在重新扫描...', 'ok');
+    if (state.beforeSnapshot) void handleScan();
+  };
+  el('btnResetRules').onclick = () => {
+    state.profileOverrides = undefined;
+    for (const id of ['ruleByteSkew', 'ruleDiffSkew', 'ruleCaSkew', 'ruleClearance', 'rulePitchMult', 'ruleMaxAmp']) {
+      (el(id) as HTMLInputElement).value = '';
+    }
+    try { localStorage.removeItem(RULES_STORAGE_KEY); } catch {}
+    el('rulesBadge').textContent = '已恢复 JEDEC 协议默认约束。';
+    el('rulesBadge').style.color = '#94a3b8';
+    setStatus('已恢复协议默认约束。', 'info');
+    if (state.beforeSnapshot) void handleScan();
+  };
+  el('btnExportRules').onclick = () => {
+    const ov = readCustomRuleInputs() ?? {};
+    const blob = new Blob([JSON.stringify(ov, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ddr-custom-rules.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatus('✓ 已导出自定义规则文件 ddr-custom-rules.json（可直接传给 CLI --rules）', 'ok');
+  };
 
   el('btnScan').onclick = () => void handleScan();
   el('btnApply').onclick = () => {

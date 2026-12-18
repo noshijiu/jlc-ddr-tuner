@@ -31,10 +31,16 @@ jobs:
       - name: Pack JLCEDA Pro native extension (.eext)
         run: npm run pack:ext && ls -lh packages/extension/dist/jlc-ddr-tuner.eext
 
-      - name: Verify CLI dry-run tuning & HTML report generation on offline snapshots
+      - name: Verify CLI dry-run tuning, ECO, impedance & HTML v2.0 report generation on all 5 benchmarks
         run: |
           node packages/cli/dist/index.js profiles
+          node packages/cli/dist/index.js impedance --stackup JLC06161H-3313 --z0 40 --zdiff 80
+          node packages/cli/dist/index.js batch-audit benchmarks
           node packages/cli/dist/index.js tune benchmarks/ddr3-flyby-dual-dram/ddr3-flyby-dual-dram.snapshot.json --standard DDR3-1600 --html tmp/ci-flyby.html
           node packages/cli/dist/index.js tune benchmarks/ddr4-p2p-x16-6layer/ddr4-p2p-x16-6layer.snapshot.json --standard DDR4-2400 --pin-delays examples/rk3568-pin-delays.json --rules examples/custom-ddr4-rules.json --html tmp/ci-ddr4.html
           node packages/cli/dist/index.js tune benchmarks/ddr3-tbranch-dual-dram/ddr3-tbranch-dual-dram.snapshot.json --standard DDR3-1333 --apply --html tmp/ci-tbranch.html
           node packages/cli/dist/index.js ci-check benchmarks/ddr3-tbranch-dual-dram/ddr3-tbranch-dual-dram.snapshot.tuned.json --standard DDR3-1333 --min-score 95
+          node packages/cli/dist/index.js tune benchmarks/lpddr4x-dualch-6layer/lpddr4x-dualch-6layer.snapshot.json --pin-delays benchmarks/lpddr4x-dualch-6layer/rk3588-pkg-delays.csv --apply --html tmp/ci-lpddr4x.html
+          node packages/cli/dist/index.js ci-check benchmarks/lpddr4x-dualch-6layer/lpddr4x-dualch-6layer.snapshot.tuned.json --pin-delays benchmarks/lpddr4x-dualch-6layer/rk3588-pkg-delays.csv --min-score 95
+          node packages/cli/dist/index.js tune benchmarks/ddr5-subch-8layer/ddr5-subch-8layer.snapshot.json --apply --html tmp/ci-ddr5.html
+          node packages/cli/dist/index.js ci-check benchmarks/ddr5-subch-8layer/ddr5-subch-8layer.snapshot.tuned.json --min-score 95

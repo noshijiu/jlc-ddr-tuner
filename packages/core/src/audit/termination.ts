@@ -1,6 +1,8 @@
 import { dist2D } from '../geometry/geom.js';
+import { solveTargetWidthForLayer } from '../physics/stackup.js';
 import type {
   DdrRuleProfile,
+  LayerPhysicsModel,
   NetTopologyAnalysis,
   PcbSnapshot,
   TerminationFinding,
@@ -30,6 +32,7 @@ export function auditDdrTerminationAndSI(
   snapshot: PcbSnapshot,
   netAnalyses: NetTopologyAnalysis[],
   profile: DdrRuleProfile,
+  layerPhysics?: Map<number, LayerPhysicsModel>,
 ): TerminationFinding[] {
   const findings: TerminationFinding[] = [];
   let idx = 1;
@@ -112,11 +115,16 @@ export function auditDdrTerminationAndSI(
       }
     }
 
-    // 2. Single-ended characteristic impedance audit
+    // 2. Single-ended characteristic impedance audit (with exact solved target width from board stackup!)
     const targetZ0 = profile.singleEndedImpedanceOhm;
     const tolOhm = (targetZ0 * profile.impedanceTolerancePct) / 100;
     const zErr = Math.abs(na.estimatedZ0Ohm - targetZ0);
     if (na.totalRoutedLengthMil > 50 && zErr > tolOhm) {
+      const layerModel = layerPhysics?.get(na.dominantLayer);
+      const solved = layerModel ? solveTargetWidthForLayer(layerModel, targetZ0) : undefined;
+      const widthHint = solved
+        ? `按当前板叠层建议将 L${na.dominantLayer} 线宽从 ${na.dominantWidthMil.toFixed(1)} mil 调整为 ${solved.widthMil} mil (${solved.widthMm} mm，实算 ${solved.actualZ0Ohm} Ω)。`
+        : `建议依据当前叠层微调线宽。`;
       findings.push({
         id: `IMP-${idx++}`,
         net: cls.net,
@@ -126,7 +134,7 @@ export function auditDdrTerminationAndSI(
         unit: 'Ω',
         location: firstLoc,
         severity: zErr > tolOhm * 1.6 ? 'fail' : 'warn',
-        recommendation: `网络 ${cls.net} 在层 ${na.dominantLayer} 线宽 ${na.dominantWidthMil.toFixed(1)} mil 估算特征阻抗为 ${na.estimatedZ0Ohm} Ω（目标 ${targetZ0} ±${profile.impedanceTolerancePct}% Ω），建议依据当前叠层微调线宽。`,
+        recommendation: `网络 ${cls.net} 在层 L${na.dominantLayer} 线宽 ${na.dominantWidthMil.toFixed(1)} mil 估算特征阻抗为 ${na.estimatedZ0Ohm} Ω（目标 ${targetZ0} ±${profile.impedanceTolerancePct}% Ω），${widthHint}`,
       });
     }
 

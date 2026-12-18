@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 402" width="1120" height="402">
-  <rect width="1120" height="402" fill="#0f172a" rx="14"/>
-  <text x="24" y="34" fill="#f8fafc" font-size="16" font-weight="700" font-family="system-ui,sans-serif">Measured Timing Skew Convergence Across All 3 Live JLCEDA Pro (.eprj3) Benchmarks</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 566" width="1120" height="566">
+  <rect width="1120" height="566" fill="#0f172a" rx="14"/>
+  <text x="24" y="34" fill="#f8fafc" font-size="16" font-weight="700" font-family="system-ui,sans-serif">Measured Timing Skew Convergence Across All 5 Live JLCEDA Pro (.eprj3) Benchmarks (DDR3–DDR5)</text>
   <g transform="translate(24,56)" font-family="system-ui,sans-serif" font-size="11.5" fill="#94a3b8">
     <rect x="0" y="-10" width="12" height="10" rx="2" fill="#ef4444"/><text x="18" y="-1">Before Tuning</text>
     <rect x="120" y="-10" width="12" height="10" rx="2" fill="#22c55e"/><text x="138" y="-1">After Live JLCEDA Pro Serpentine Writeback</text>
@@ -8,66 +8,106 @@
   </g>
   
     <text x="258" y="93" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR3 Fly-by: Diff Skew (ps)</text>
-    <rect x="270" y="78" width="135.1" height="11" rx="3" fill="#ef4444"/>
-    <text x="411.1" y="88" fill="#fca5a5" font-size="11" font-family="monospace">12.32 ps</text>
+    <rect x="270" y="78" width="91.1" height="11" rx="3" fill="#ef4444"/>
+    <text x="367.1" y="88" fill="#fca5a5" font-size="11" font-family="monospace">12.32 ps</text>
     <rect x="270" y="92" width="4.0" height="11" rx="3" fill="#22c55e"/>
     <text x="280.0" y="102" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.12 ps (limit ≤ 8 ps)</text>
-    <line x1="357.7" y1="75" x2="357.7" y2="106" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+    <line x1="329.1" y1="75" x2="329.1" y2="106" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
-    <text x="258" y="131" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR3 Fly-by: CA-CLK Skew (ps)</text>
-    <rect x="270" y="116" width="582.7" height="11" rx="3" fill="#ef4444"/>
-    <text x="858.7" y="126" fill="#fca5a5" font-size="11" font-family="monospace">53.13 ps</text>
-    <rect x="270" y="130" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="140" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.11 ps (limit ≤ 40 ps)</text>
-    <line x1="708.7" y1="113" x2="708.7" y2="144" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+    <text x="258" y="129" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR3 Fly-by: CA-CLK Skew (ps)</text>
+    <rect x="270" y="114" width="392.7" height="11" rx="3" fill="#ef4444"/>
+    <text x="668.7" y="124" fill="#fca5a5" font-size="11" font-family="monospace">53.13 ps</text>
+    <rect x="270" y="128" width="4.0" height="11" rx="3" fill="#22c55e"/>
+    <text x="280.0" y="138" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.11 ps (limit ≤ 40 ps)</text>
+    <line x1="565.7" y1="111" x2="565.7" y2="142" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
-    <text x="258" y="169" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR4 6L: Byte Lane Skew (ps)</text>
-    <rect x="270" y="154" width="503.5" height="11" rx="3" fill="#ef4444"/>
-    <text x="779.5" y="164" fill="#fca5a5" font-size="11" font-family="monospace">45.91 ps</text>
-    <rect x="270" y="168" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="178" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.12 ps (limit ≤ 15 ps)</text>
-    <line x1="434.5" y1="151" x2="434.5" y2="182" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+    <text x="258" y="165" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR4 6L: Byte Lane Skew (ps)</text>
+    <rect x="270" y="150" width="339.3" height="11" rx="3" fill="#ef4444"/>
+    <text x="615.3" y="160" fill="#fca5a5" font-size="11" font-family="monospace">45.91 ps</text>
+    <rect x="270" y="164" width="4.0" height="11" rx="3" fill="#22c55e"/>
+    <text x="280.0" y="174" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.12 ps (limit ≤ 15 ps)</text>
+    <line x1="380.9" y1="147" x2="380.9" y2="178" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
-    <text x="258" y="207" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR4 6L: Diff Skew (ps)</text>
-    <rect x="270" y="192" width="135.6" height="11" rx="3" fill="#ef4444"/>
-    <text x="411.6" y="202" fill="#fca5a5" font-size="11" font-family="monospace">12.36 ps</text>
-    <rect x="270" y="206" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="216" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.07 ps (limit ≤ 5 ps)</text>
-    <line x1="324.8" y1="189" x2="324.8" y2="220" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+    <text x="258" y="201" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR4 6L: Diff Skew (ps)</text>
+    <rect x="270" y="186" width="91.4" height="11" rx="3" fill="#ef4444"/>
+    <text x="367.4" y="196" fill="#fca5a5" font-size="11" font-family="monospace">12.36 ps</text>
+    <rect x="270" y="200" width="4.0" height="11" rx="3" fill="#22c55e"/>
+    <text x="280.0" y="210" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.07 ps (limit ≤ 5 ps)</text>
+    <line x1="307.0" y1="183" x2="307.0" y2="214" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
-    <text x="258" y="245" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR4 6L: CA-CLK Skew (ps)</text>
-    <rect x="270" y="230" width="457.5" height="11" rx="3" fill="#ef4444"/>
-    <text x="733.5" y="240" fill="#fca5a5" font-size="11" font-family="monospace">41.71 ps</text>
-    <rect x="270" y="244" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="254" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.02 ps (limit ≤ 30 ps)</text>
-    <line x1="599.0" y1="227" x2="599.0" y2="258" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+    <text x="258" y="237" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR4 6L: CA-CLK Skew (ps)</text>
+    <rect x="270" y="222" width="308.3" height="11" rx="3" fill="#ef4444"/>
+    <text x="584.3" y="232" fill="#fca5a5" font-size="11" font-family="monospace">41.71 ps</text>
+    <rect x="270" y="236" width="4.0" height="11" rx="3" fill="#22c55e"/>
+    <text x="280.0" y="246" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.02 ps (limit ≤ 30 ps)</text>
+    <line x1="491.7" y1="219" x2="491.7" y2="250" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
-    <text x="258" y="283" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR3 T-Branch: Byte Skew (ps)</text>
-    <rect x="270" y="268" width="464.5" height="11" rx="3" fill="#ef4444"/>
-    <text x="740.5" y="278" fill="#fca5a5" font-size="11" font-family="monospace">42.35 ps</text>
-    <rect x="270" y="282" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="292" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.03 ps (limit ≤ 25 ps)</text>
-    <line x1="544.2" y1="265" x2="544.2" y2="296" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+    <text x="258" y="273" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR3 T-Branch: Byte Skew (ps)</text>
+    <rect x="270" y="258" width="313.0" height="11" rx="3" fill="#ef4444"/>
+    <text x="589.0" y="268" fill="#fca5a5" font-size="11" font-family="monospace">42.35 ps</text>
+    <rect x="270" y="272" width="4.0" height="11" rx="3" fill="#22c55e"/>
+    <text x="280.0" y="282" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.03 ps (limit ≤ 25 ps)</text>
+    <line x1="454.8" y1="255" x2="454.8" y2="286" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
-    <text x="258" y="321" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR3 T-Branch: Diff Skew (ps)</text>
-    <rect x="270" y="306" width="336.9" height="11" rx="3" fill="#ef4444"/>
-    <text x="612.9" y="316" fill="#fca5a5" font-size="11" font-family="monospace">30.72 ps</text>
-    <rect x="270" y="320" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="330" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.17 ps (limit ≤ 10 ps)</text>
-    <line x1="379.7" y1="303" x2="379.7" y2="334" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+    <text x="258" y="309" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR3 T-Branch: Diff Skew (ps)</text>
+    <rect x="270" y="294" width="227.1" height="11" rx="3" fill="#ef4444"/>
+    <text x="503.1" y="304" fill="#fca5a5" font-size="11" font-family="monospace">30.72 ps</text>
+    <rect x="270" y="308" width="4.0" height="11" rx="3" fill="#22c55e"/>
+    <text x="280.0" y="318" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.17 ps (limit ≤ 10 ps)</text>
+    <line x1="343.9" y1="291" x2="343.9" y2="322" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 
-    <text x="258" y="359" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR3 T-Branch: CA-CLK Skew (ps)</text>
-    <rect x="270" y="344" width="252.0" height="11" rx="3" fill="#ef4444"/>
-    <text x="528.0" y="354" fill="#fca5a5" font-size="11" font-family="monospace">22.98 ps</text>
-    <rect x="270" y="358" width="4.0" height="11" rx="3" fill="#22c55e"/>
-    <text x="280.0" y="368" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.10 ps (limit ≤ 50 ps)</text>
-    <line x1="818.4" y1="341" x2="818.4" y2="372" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+    <text x="258" y="345" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">LPDDR4X 6L DualCh: Byte (ps)</text>
+    <rect x="270" y="330" width="615.7" height="11" rx="3" fill="#ef4444"/>
+    <text x="891.7" y="340" fill="#fca5a5" font-size="11" font-family="monospace">83.30 ps</text>
+    <rect x="270" y="344" width="11.1" height="11" rx="3" fill="#22c55e"/>
+    <text x="287.1" y="354" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">1.50 ps (limit ≤ 5 ps)</text>
+    <line x1="307.0" y1="327" x2="307.0" y2="358" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+  
+
+    <text x="258" y="381" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">LPDDR4X 6L DualCh: Diff (ps)</text>
+    <rect x="270" y="366" width="72.5" height="11" rx="3" fill="#ef4444"/>
+    <text x="348.5" y="376" fill="#fca5a5" font-size="11" font-family="monospace">9.81 ps</text>
+    <rect x="270" y="380" width="4.0" height="11" rx="3" fill="#22c55e"/>
+    <text x="280.0" y="390" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.36 ps (limit ≤ 2 ps)</text>
+    <line x1="284.8" y1="363" x2="284.8" y2="394" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+  
+
+    <text x="258" y="417" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">LPDDR4X 6L DualCh: CA (ps)</text>
+    <rect x="270" y="402" width="441.3" height="11" rx="3" fill="#ef4444"/>
+    <text x="717.3" y="412" fill="#fca5a5" font-size="11" font-family="monospace">59.70 ps</text>
+    <rect x="270" y="416" width="22.6" height="11" rx="3" fill="#22c55e"/>
+    <text x="298.6" y="426" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">3.06 ps (limit ≤ 10 ps)</text>
+    <line x1="343.9" y1="399" x2="343.9" y2="430" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+  
+
+    <text x="258" y="453" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR5 8L SubCh: Byte (ps)</text>
+    <rect x="270" y="438" width="244.1" height="11" rx="3" fill="#ef4444"/>
+    <text x="520.1" y="448" fill="#fca5a5" font-size="11" font-family="monospace">33.02 ps</text>
+    <rect x="270" y="452" width="4.0" height="11" rx="3" fill="#22c55e"/>
+    <text x="280.0" y="462" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.12 ps (limit ≤ 5 ps)</text>
+    <line x1="307.0" y1="435" x2="307.0" y2="466" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+  
+
+    <text x="258" y="489" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR5 8L SubCh: Diff (ps)</text>
+    <rect x="270" y="474" width="78.3" height="11" rx="3" fill="#ef4444"/>
+    <text x="354.3" y="484" fill="#fca5a5" font-size="11" font-family="monospace">10.60 ps</text>
+    <rect x="270" y="488" width="4.0" height="11" rx="3" fill="#22c55e"/>
+    <text x="280.0" y="498" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.00 ps (limit ≤ 2 ps)</text>
+    <line x1="284.8" y1="471" x2="284.8" y2="502" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
+  
+
+    <text x="258" y="525" fill="#e2e8f0" font-size="12" font-family="monospace" text-anchor="end">DDR5 8L SubCh: CA (ps)</text>
+    <rect x="270" y="510" width="244.0" height="11" rx="3" fill="#ef4444"/>
+    <text x="520.0" y="520" fill="#fca5a5" font-size="11" font-family="monospace">33.01 ps</text>
+    <rect x="270" y="524" width="4.0" height="11" rx="3" fill="#22c55e"/>
+    <text x="280.0" y="534" fill="#86efac" font-size="11" font-family="monospace" font-weight="700">0.01 ps (limit ≤ 12 ps)</text>
+    <line x1="358.7" y1="507" x2="358.7" y2="538" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1.2"/>
   
 </svg>

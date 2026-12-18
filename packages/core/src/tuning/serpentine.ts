@@ -16,6 +16,8 @@ export interface SerpentineCandidateOptions {
   layerModel?: LayerPhysicsModel;
   /** Additional collinear sub-segment IDs fused into `track` that should be ignored during collision check */
   ignoredTrackIds?: Set<string>;
+  /** When true, prefer localized compact one-sided phase-matching bumps near mismatch ends to keep differential pairs tightly coupled */
+  isDiffPhaseMatch?: boolean;
 }
 
 /**
@@ -200,7 +202,10 @@ export function solveSerpentineForTrack(
     });
   }
 
-  const modes: MeanderMode[] = ['symmetric', 'positive', 'negative'];
+  const isDiffPhase = Boolean(options.isDiffPhaseMatch);
+  const modes: MeanderMode[] = isDiffPhase
+    ? ['positive', 'negative', 'symmetric']
+    : ['symmetric', 'positive', 'negative'];
   let best: {
     mode: MeanderMode;
     meanderCount: number;
@@ -213,7 +218,8 @@ export function solveSerpentineForTrack(
   } | null = null;
 
   for (const tier of clearanceTiers) {
-    const minHalfPitch = Math.max(lineW * tier.pitchMult, lineW + tier.clearanceMil * 2.1);
+    const pitchMult = isDiffPhase ? Math.max(2.4, tier.pitchMult * 0.85) : tier.pitchMult;
+    const minHalfPitch = Math.max(lineW * pitchMult, lineW + tier.clearanceMil * 2.1);
     const leadMargin = Math.min(tuning.preferredEndMarginMil, segLen * tier.leadRatio);
     const usableLen = segLen - 2 * leadMargin;
 
@@ -228,15 +234,24 @@ export function solveSerpentineForTrack(
         // Test both relaxed pitch and compact pitch so small meanders can squeeze between vias/obstacles
         const widePitch = Math.min(minHalfPitch * 1.6, usableLen / n);
         const pitchCandidates =
-          widePitch > minHalfPitch * 1.15 ? [widePitch, minHalfPitch] : [widePitch];
+          widePitch > minHalfPitch * 1.15
+            ? isDiffPhase
+              ? [minHalfPitch, widePitch]
+              : [widePitch, minHalfPitch]
+            : [widePitch];
 
         for (const halfPitch of pitchCandidates) {
           if (halfPitch < minHalfPitch * 0.99) continue;
 
           // Compute longitudinal sliding-window offsets when there is slack along the straight segment
           const slack = Math.max(0, usableLen - n * halfPitch);
-          const offsetCandidates =
-            slack > 18
+          const offsetCandidates = isDiffPhase
+            ? slack > 18
+              ? [0.06, 0.94, 0.16, 0.84, 0.5]
+              : slack > 6
+                ? [0.05, 0.95, 0.5]
+                : [0.5]
+            : slack > 18
               ? [0.5, 0.08, 0.92, 0.28, 0.72]
               : slack > 6
                 ? [0.5, 0.05, 0.95]
@@ -246,11 +261,16 @@ export function solveSerpentineForTrack(
           // added ≈ n * (2*A - 4*c*(2 - sqrt(2))) with c ≈ chamferRatio*A => added ≈ n * A * (2 - 4*r*(2 - sqrt(2)))
           const kFactor = 2 - 4 * tuning.chamferRatio * (2 - Math.SQRT2);
           const exactAmp = options.targetAddedLengthMil / (n * Math.max(0.8, kFactor));
+          const phaseMaxAmp = isDiffPhase
+            ? Math.min(tuning.maxAmplitudeMil, Math.max(30, lineW * 4.8))
+            : tuning.maxAmplitudeMil;
 
           // Test exact amplitude (if within bounds) and clamped amplitudes down to tier.minAmpMil
           const ampCandidates: number[] = [];
-          if (exactAmp >= tier.minAmpMil && exactAmp <= tuning.maxAmplitudeMil) {
+          if (exactAmp >= tier.minAmpMil && exactAmp <= phaseMaxAmp) {
             ampCandidates.push(exactAmp);
+          } else if (exactAmp > phaseMaxAmp && exactAmp <= tuning.maxAmplitudeMil) {
+            ampCandidates.push(phaseMaxAmp, exactAmp);
           }
           if (exactAmp > tuning.maxAmplitudeMil) {
             ampCandidates.push(tuning.maxAmplitudeMil);
@@ -328,11 +348,21 @@ export function solveSerpentineForTrack(
               // 3. Centered placement slight preference over off-center
               // 4. Moderate aspect ratio (avoid extreme tall thin spikes when fewer wider bumps work)
               const deficit = Math.abs(options.targetAddedLengthMil - gen.addedLengthMil);
-              const modeBonus = mode === 'symmetric' ? 0 : 1.5;
-              const offsetPenalty = Math.abs(offsetFrac - 0.5) * 0.6;
+              const modeBonus = isDiffPhase
+                ? mode === 'symmetric'
+                  ? 1.2
+                  : 0
+                : mode === 'symmetric'
+                  ? 0
+                  : 1.5;
+              const offsetPenalty = isDiffPhase
+                ? Math.min(offsetFrac, 1 - offsetFrac) * 0.8
+                : Math.abs(offsetFrac - 0.5) * 0.6;
+              const couplingSpanPenalty = isDiffPhase ? ((n * halfPitch) / Math.max(segLen, 1)) * 2.5 : 0;
               const aspectPenalty = amp / Math.max(halfPitch, 1) > 2.2 ? 3.0 : 0;
               const compactPenalty = n * 0.08;
-              const candidateScore = deficit + modeBonus + offsetPenalty + aspectPenalty + compactPenalty;
+              const candidateScore =
+                deficit + modeBonus + offsetPenalty + couplingSpanPenalty + aspectPenalty + compactPenalty;
 
               if (!best || candidateScore < best.score) {
                 best = {
@@ -350,15 +380,18 @@ export function solveSerpentineForTrack(
               // Found a clear placement for this amplitude; no need to test other offsets for same (n, amp)
               break;
             }
-            if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === 'symmetric') {
+            const preferredModeMet = isDiffPhase ? best?.mode !== 'symmetric' : best?.mode === 'symmetric';
+            if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && preferredModeMet) {
               break;
             }
           }
-          if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === 'symmetric') {
+          const preferredModeMet = isDiffPhase ? best?.mode !== 'symmetric' : best?.mode === 'symmetric';
+          if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && preferredModeMet) {
             break;
           }
         }
-        if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && best.mode === 'symmetric') {
+        const preferredModeMet = isDiffPhase ? best?.mode !== 'symmetric' : best?.mode === 'symmetric';
+        if (best && Math.abs(options.targetAddedLengthMil - best.addedLengthMil) < 0.8 && preferredModeMet) {
           break;
         }
       }

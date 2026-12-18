@@ -5,11 +5,14 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import {
+  analyzePinSwapOpportunities,
   applyTuningPlanToSnapshot,
   auditDdrPcb,
   compareAuditReports,
   detectRecommendedDdrStandard,
+  extractDdrTopologies,
   formatEcoChecklistMarkdown,
+  formatPinSwapMarkdown,
   generateEcoChecklist,
   generateHtmlReport,
   listDdrRuleProfiles,
@@ -69,7 +72,7 @@ async function loadTargetSnapshot(params: {
 
 const server = new McpServer({
   name: 'jlc-ddr-tuner',
-  version: '1.1.0',
+  version: '1.2.0',
 });
 
 server.tool(
@@ -406,6 +409,29 @@ server.tool(
         {
           type: 'text',
           text: JSON.stringify(solution, null, 2),
+        },
+      ],
+    };
+  },
+);
+
+server.tool(
+  'ddr_suggest_pin_swaps',
+  'Analyze JEDEC-legal intra-byte DQ pin-swap opportunities (excluding DQS/DM/DMI) to untangle crossing flightlines, reduce layer-change vias, and shorten DDR routing.',
+  {
+    projectPath: z.string().optional(),
+    sessionId: z.string().optional(),
+    snapshotPath: z.string().optional(),
+  },
+  async ({ projectPath, sessionId, snapshotPath }) => {
+    const { snapshot } = await loadTargetSnapshot({ projectPath, sessionId, snapshotPath });
+    const topo = extractDdrTopologies(snapshot);
+    const swapReport = analyzePinSwapOpportunities(snapshot, topo.netAnalyses);
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({ swapReport, markdown: formatPinSwapMarkdown(swapReport) }, null, 2),
         },
       ],
     };

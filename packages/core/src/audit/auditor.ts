@@ -39,7 +39,7 @@ export function auditDdrPcb(
 
   const crosstalkViolations = auditDdrCrosstalk(snapshot, netClasses, layerPhysics, profile);
   const referencePlaneViolations = auditReferencePlanes(snapshot, netClasses, layerPhysics);
-  const terminationFindings = auditDdrTerminationAndSI(snapshot, netAnalyses, profile);
+  const terminationFindings = auditDdrTerminationAndSI(snapshot, netAnalyses, profile, layerPhysics);
 
   // Consolidate structured actionable findings
   const findings: AuditFinding[] = [];

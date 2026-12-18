@@ -1,5 +1,6 @@
 import {
   C0_MIL_PER_PS,
+  MIL_TO_MM,
   type LayerPhysicsModel,
   type PcbStackup,
   type StackupLayer,
@@ -387,6 +388,31 @@ export function calcTraceImpedanceOnLayer(
     model.copperThicknessMil,
     model.erBulk,
   ).z0Ohm;
+}
+
+/**
+ * Inverse-solve the exact trace width (mil & mm) on a specific extracted PCB layer model
+ * needed to achieve `targetZ0Ohm`. Used for actionable ECO impedance recommendations.
+ */
+export function solveTargetWidthForLayer(
+  model: LayerPhysicsModel,
+  targetZ0Ohm: number,
+): { widthMil: number; widthMm: number; actualZ0Ohm: number } {
+  let lo = 2.5;
+  let hi = 32.0;
+  for (let i = 0; i < 36; i++) {
+    const mid = (lo + hi) / 2;
+    const z0 = calcTraceImpedanceOnLayer(model, mid);
+    if (z0 > targetZ0Ohm) lo = mid;
+    else hi = mid;
+  }
+  const widthMil = Number(((lo + hi) / 2).toFixed(2));
+  const actualZ0Ohm = calcTraceImpedanceOnLayer(model, widthMil);
+  return {
+    widthMil,
+    widthMm: Number((widthMil * MIL_TO_MM).toFixed(3)),
+    actualZ0Ohm,
+  };
 }
 
 /**

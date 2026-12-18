@@ -1,4 +1,6 @@
 import { polygonBBox } from '../geometry/geom.js';
+import { analyzePinSwapOpportunities } from '../topology/pinSwap.js';
+import { generateEcoChecklist } from './ecoChecklist.js';
 import type {
   AuditComparison,
   DdrAuditReport,
@@ -84,7 +86,7 @@ function renderPcbSvg(
     const fill = /^GND/i.test(pour.net) ? 'rgba(34,197,94,0.12)' : 'rgba(245,158,11,0.12)';
     const stroke = /^GND/i.test(pour.net) ? 'rgba(34,197,94,0.45)' : 'rgba(245,158,11,0.45)';
     parts.push(
-      `<polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-dasharray="14 8" stroke-width="${(vw * 0.0014).toFixed(2)}"><title>Pour ${esc(pour.net)} (Layer ${pour.layer})</title></polygon>`,
+      `<polygon data-vis="pour" points="${pts}" fill="${fill}" stroke="${stroke}" stroke-dasharray="14 8" stroke-width="${(vw * 0.0014).toFixed(2)}"><title>Pour ${esc(pour.net)} (Layer ${pour.layer})</title></polygon>`,
     );
   }
 
@@ -92,7 +94,7 @@ function renderPcbSvg(
   for (const k of snapshot.keepouts) {
     const pts = k.polygon.points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
     parts.push(
-      `<polygon points="${pts}" fill="rgba(239,68,68,0.16)" stroke="#ef4444" stroke-dasharray="8 6" stroke-width="${(vw * 0.0015).toFixed(2)}"><title>Keepout ${esc(k.name ?? k.id)}</title></polygon>`,
+      `<polygon data-vis="si" points="${pts}" fill="rgba(239,68,68,0.16)" stroke="#ef4444" stroke-dasharray="8 6" stroke-width="${(vw * 0.0015).toFixed(2)}"><title>Keepout ${esc(k.name ?? k.id)}</title></polygon>`,
     );
   }
 
@@ -110,8 +112,9 @@ function renderPcbSvg(
     const isSerp = serpIds.has(t.id) || t.id.includes('_serp_');
     const stroke = isSerp ? '#22d3ee' : layerColor(t.layer);
     const sw = Math.max(t.width, vw * 0.0018);
+    const visGroup = isSerp ? 'serp' : t.layer === 1 ? 'top' : t.layer === 2 ? 'bottom' : 'inner';
     parts.push(
-      `<line x1="${t.start.x.toFixed(1)}" y1="${t.start.y.toFixed(1)}" x2="${t.end.x.toFixed(1)}" y2="${t.end.y.toFixed(1)}" stroke="${stroke}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round" opacity="${isSerp ? '1' : '0.88'}"><title>${esc(t.net)} | L${t.layer} | W=${t.width}mil${isSerp ? ' (Serpentine Tuned)' : ''}</title></line>`,
+      `<line data-vis="${visGroup}" x1="${t.start.x.toFixed(1)}" y1="${t.start.y.toFixed(1)}" x2="${t.end.x.toFixed(1)}" y2="${t.end.y.toFixed(1)}" stroke="${stroke}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round" opacity="${isSerp ? '1' : '0.88'}"><title>${esc(t.net)} | L${t.layer} | W=${t.width}mil${isSerp ? ' (Serpentine Tuned)' : ''}</title></line>`,
     );
   }
 
@@ -142,12 +145,12 @@ function renderPcbSvg(
   const mr = Math.max(18, vw * 0.0085);
   for (const sp of audit.referencePlaneViolations) {
     parts.push(
-      `<g><circle cx="${sp.crossingPoint.x}" cy="${sp.crossingPoint.y}" r="${mr.toFixed(1)}" fill="rgba(239,68,68,0.28)" stroke="#ef4444" stroke-width="${(mr * 0.2).toFixed(1)}"/><title>Split Crossing: ${esc(sp.net)} (${sp.uncoveredLengthMil} mil)</title></g>`,
+      `<g data-vis="si"><circle cx="${sp.crossingPoint.x}" cy="${sp.crossingPoint.y}" r="${mr.toFixed(1)}" fill="rgba(239,68,68,0.28)" stroke="#ef4444" stroke-width="${(mr * 0.2).toFixed(1)}"/><title>Split Crossing: ${esc(sp.net)} (${sp.uncoveredLengthMil} mil)</title></g>`,
     );
   }
   for (const xt of audit.crosstalkViolations) {
     parts.push(
-      `<g><circle cx="${xt.location.x}" cy="${xt.location.y}" r="${(mr * 0.85).toFixed(1)}" fill="rgba(245,158,11,0.28)" stroke="#f59e0b" stroke-width="${(mr * 0.18).toFixed(1)}"/><title>Crosstalk: ${esc(xt.netA)} &lt;-&gt; ${esc(xt.netB)} (${xt.spacingRatioW}W)</title></g>`,
+      `<g data-vis="si"><circle cx="${xt.location.x}" cy="${xt.location.y}" r="${(mr * 0.85).toFixed(1)}" fill="rgba(245,158,11,0.28)" stroke="#f59e0b" stroke-width="${(mr * 0.18).toFixed(1)}"/><title>Crosstalk: ${esc(xt.netA)} &lt;-&gt; ${esc(xt.netB)} (${xt.spacingRatioW}W)</title></g>`,
     );
   }
 
@@ -273,6 +276,8 @@ export function generateHtmlReport(input: HtmlReportInput): string {
   const { beforeSnapshot, afterSnapshot, beforeAudit, afterAudit, tuningPlan, comparison } = input;
   const activeAudit = afterAudit ?? beforeAudit;
   const activeSnapshot = afterSnapshot ?? beforeSnapshot;
+  const eco = generateEcoChecklist(activeAudit, afterAudit ? undefined : tuningPlan);
+  const pinSwaps = analyzePinSwapOpportunities(activeSnapshot, activeAudit.netAnalyses);
 
   const badge = (s: 'pass' | 'warn' | 'fail' | 'info') =>
     `<span class="badge badge-${s}">${s.toUpperCase()}</span>`;
@@ -326,10 +331,16 @@ export function generateHtmlReport(input: HtmlReportInput): string {
   .badge-warn { background: rgba(245,158,11,0.2); color: #fbbf24; }
   .badge-fail { background: rgba(239,68,68,0.2); color: #f87171; }
   .badge-info { background: rgba(56,189,248,0.18); color: #38bdf8; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
   .tab-btn { background: var(--panel2); border: 1px solid var(--border); color: var(--text); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
   .tab-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 700; }
+  .vis-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; align-items: center; }
+  .vis-chip { background: #0f172a; border: 1px solid #334155; color: #cbd5e1; padding: 3px 9px; border-radius: 999px; font-size: 11px; cursor: pointer; user-select: none; }
+  .vis-chip.off { opacity: 0.4; text-decoration: line-through; }
+  .pcb-svg { width: 100%; height: 420px; background: #020617; border-radius: 8px; border: 1px solid #1e293b; cursor: grab; }
+  .pcb-svg:active { cursor: grabbing; }
   .muted { color: var(--muted); }
+  @media print { .no-print { display: none !important; } body { background: #fff; color: #111; } .card, .kpi { border-color: #cbd5e1; background: #fff; } }
 </style>
 </head>
 <body>
@@ -339,7 +350,10 @@ export function generateHtmlReport(input: HtmlReportInput): string {
       <h1>⚡ 嘉立创EDA DDR 布线调优分析报告 ${badge(activeAudit.status)}</h1>
       <div class="meta">工程：<strong>${esc(beforeAudit.projectName)}</strong> &nbsp;|&nbsp; 协议标准：<strong>${esc(beforeAudit.standard)}</strong> &nbsp;|&nbsp; 检测拓扑：<strong>${esc(beforeAudit.detectedTopology.toUpperCase())}</strong> &nbsp;|&nbsp; 生成时间：${esc(activeAudit.auditedAt)}</div>
     </div>
-    <div class="meta">Powered by <strong>@jlc-ddr-tuner</strong> (JLCEDA Pro CLI / MCP / Extension)</div>
+    <div class="meta" style="display:flex;align-items:center;gap:10px;">
+      <span>Powered by <strong>@jlc-ddr-tuner v1.2</strong></span>
+      <button class="tab-btn no-print" onclick="window.print()">打印 / 导出 PDF</button>
+    </div>
   </header>
 
   <section class="kpi-grid">
@@ -371,8 +385,21 @@ export function generateHtmlReport(input: HtmlReportInput): string {
 
   <section class="grid-2">
     <div class="card">
-      <h2>PCB 拓扑、蛇形绕线与 SI 风险可视化</h2>
-      ${afterSnapshot ? `<div class="tabs"><button class="tab-btn active" onclick="showPcb('after', this)">优化后 PCB（含蛇形绕线）</button><button class="tab-btn" onclick="showPcb('before', this)">优化前原始 PCB</button></div>` : ''}
+      <h2>PCB 拓扑、蛇形绕线与 SI 风险可视化（支持滚轮缩放 / 拖拽平移 / 按层显隐）</h2>
+      <div class="tabs no-print">
+        ${afterSnapshot ? `<button class="tab-btn active" onclick="showPcb('after', this)">优化后 PCB（含蛇形绕线）</button><button class="tab-btn" onclick="showPcb('before', this)">优化前原始 PCB</button>` : ''}
+        <button class="tab-btn" onclick="zoomPcb(0.8)">放大 +</button>
+        <button class="tab-btn" onclick="zoomPcb(1.25)">缩小 -</button>
+        <button class="tab-btn" onclick="resetPcbZoom()">重置视图</button>
+      </div>
+      <div class="vis-bar no-print">
+        <span class="vis-chip" onclick="toggleVis('top', this)">Top (L1)</span>
+        <span class="vis-chip" onclick="toggleVis('bottom', this)">Bottom (L2)</span>
+        <span class="vis-chip" onclick="toggleVis('inner', this)">内层 (L15+)</span>
+        <span class="vis-chip" onclick="toggleVis('serp', this)">45° 蛇形线</span>
+        <span class="vis-chip" onclick="toggleVis('pour', this)">参考铜皮</span>
+        <span class="vis-chip" onclick="toggleVis('si', this)">SI 风险标记</span>
+      </div>
       <div id="pcb-after">${renderPcbSvg(activeSnapshot, activeAudit, tuningPlan)}</div>
       ${afterSnapshot ? `<div id="pcb-before" style="display:none">${renderPcbSvg(beforeSnapshot, beforeAudit)}</div>` : ''}
       <div class="legend">
@@ -451,36 +478,116 @@ export function generateHtmlReport(input: HtmlReportInput): string {
   }
 
   <section class="card">
-    <h2>合规核查与 SI 风险清单（共 ${activeAudit.findings.length} 项）</h2>
+    <h2>工程整改清单 ECO（P0 阻断=${eco.summary.p0BlockingCount} · P1 时序=${eco.summary.p1TimingCount} · P2 优化=${eco.summary.p2OptimizationCount}）</h2>
     <table>
-      <thead><tr><th>编号</th><th>分类</th><th>严重度</th><th>网络</th><th>标题与详情</th><th>工程优化建议</th></tr></thead>
+      <thead><tr><th>编号</th><th>级别</th><th>网络</th><th>层 / 坐标 (mil)</th><th>补偿量</th><th>可执行措施</th></tr></thead>
       <tbody>
         ${
-          activeAudit.findings.length === 0
-            ? '<tr><td colspan="6" style="text-align:center;color:#4ade80;padding:18px">所有时序、串扰、跨分割、端接与 DRC 指标均已全部通过！</td></tr>'
-            : activeAudit.findings
-                .map(
-                  (f) => `<tr>
-          <td class="mono">${esc(f.id)}</td>
-          <td>${esc(f.category)}</td>
-          <td>${badge(f.severity)}</td>
-          <td class="mono">${esc(f.net ?? '-')}</td>
-          <td><strong>${esc(f.title)}</strong><div class="muted" style="font-size:12px">${esc(f.detail)}</div></td>
-          <td style="font-size:12px">${esc(f.recommendation)}</td>
-        </tr>`,
-                )
+          eco.items.length === 0
+            ? '<tr><td colspan="6" style="text-align:center;color:#4ade80;padding:18px">✓ 当前无待整改项，所有 DDR 时序、串扰、跨分割、端接与 DRC 指标均已全部通过！</td></tr>'
+            : eco.items
+                .map((it) => {
+                  const pBadge = it.priority === 'P0' ? 'fail' : it.priority === 'P1' ? 'warn' : 'info';
+                  const loc = it.location ? `(${it.location.x.toFixed(0)}, ${it.location.y.toFixed(0)})` : '-';
+                  const delta =
+                    it.deltaMil !== undefined && it.deltaPs !== undefined
+                      ? `${it.deltaMil >= 0 ? '+' : ''}${it.deltaMil} mil (${it.deltaPs >= 0 ? '+' : ''}${it.deltaPs} ps)`
+                      : '-';
+                  return `<tr>
+          <td class="mono">${esc(it.id)}</td>
+          <td>${badge(pBadge)}</td>
+          <td class="mono">${esc(it.net ?? '-')}</td>
+          <td class="mono">${it.layer ? `L${it.layer}` : '-'} ${loc}</td>
+          <td class="mono">${delta}</td>
+          <td style="font-size:12px"><strong>${esc(it.title)}</strong><div class="muted">${esc(it.action)}</div></td>
+        </tr>`;
+                })
                 .join('')
         }
       </tbody>
     </table>
   </section>
+
+  ${
+    pinSwaps.swaps.length > 0
+      ? `<section class="card">
+    <h2>JEDEC 同字节组 DQ Pin-Swap 线序优化建议（发现 ${pinSwaps.totalSwapsSuggested} 对可互换，预计缩短 ${pinSwaps.totalEstimatedLengthSavedMil} mil）</h2>
+    <table>
+      <thead><tr><th>编号</th><th>字节组</th><th>建议互换网络</th><th>颗粒引脚</th><th>预计缩短</th><th>详细说明</th></tr></thead>
+      <tbody>
+        ${pinSwaps.swaps
+          .map(
+            (s) => `<tr>
+          <td class="mono">${esc(s.id)}</td>
+          <td>${s.channel ? `CH${esc(s.channel)} ` : ''}Byte${s.byteLane}</td>
+          <td class="mono">${esc(s.netA)} ↔ ${esc(s.netB)}</td>
+          <td class="mono">${esc(s.netADramPin)} ↔ ${esc(s.netBDramPin)}</td>
+          <td class="mono">${s.estimatedLengthSavedMil} mil</td>
+          <td style="font-size:12px">${esc(s.summary)}</td>
+        </tr>`,
+          )
+          .join('')}
+      </tbody>
+    </table>
+  </section>`
+      : ''
+  }
 </div>
 <script>
+var origViewBoxes = {};
+document.querySelectorAll('.pcb-svg').forEach(function(svg, idx) {
+  svg.dataset.svgIdx = String(idx);
+  origViewBoxes[idx] = svg.getAttribute('viewBox');
+  svg.addEventListener('wheel', function(e) {
+    e.preventDefault();
+    var factor = e.deltaY < 0 ? 0.85 : 1.18;
+    scaleSvg(svg, factor);
+  }, { passive: false });
+  var dragging = false, sx = 0, sy = 0, vb0 = null;
+  svg.addEventListener('mousedown', function(e) {
+    dragging = true; sx = e.clientX; sy = e.clientY;
+    vb0 = svg.getAttribute('viewBox').split(' ').map(Number);
+  });
+  window.addEventListener('mousemove', function(e) {
+    if (!dragging || !vb0) return;
+    var rect = svg.getBoundingClientRect();
+    var dx = (e.clientX - sx) * (vb0[2] / Math.max(rect.width, 1));
+    var dy = (e.clientY - sy) * (vb0[3] / Math.max(rect.height, 1));
+    svg.setAttribute('viewBox', (vb0[0] - dx).toFixed(1) + ' ' + (vb0[1] - dy).toFixed(1) + ' ' + vb0[2].toFixed(1) + ' ' + vb0[3].toFixed(1));
+  });
+  window.addEventListener('mouseup', function() { dragging = false; });
+});
+function getActiveSvg() {
+  var after = document.getElementById('pcb-after');
+  if (after && after.style.display !== 'none') return after.querySelector('.pcb-svg');
+  var bef = document.getElementById('pcb-before');
+  return bef ? bef.querySelector('.pcb-svg') : document.querySelector('.pcb-svg');
+}
+function scaleSvg(svg, factor) {
+  if (!svg) return;
+  var vb = svg.getAttribute('viewBox').split(' ').map(Number);
+  var nw = vb[2] * factor, nh = vb[3] * factor;
+  var nx = vb[0] + (vb[2] - nw) / 2, ny = vb[1] + (vb[3] - nh) / 2;
+  svg.setAttribute('viewBox', nx.toFixed(1) + ' ' + ny.toFixed(1) + ' ' + nw.toFixed(1) + ' ' + nh.toFixed(1));
+}
+function zoomPcb(factor) { scaleSvg(getActiveSvg(), factor); }
+function resetPcbZoom() {
+  var svg = getActiveSvg();
+  if (svg && origViewBoxes[svg.dataset.svgIdx]) svg.setAttribute('viewBox', origViewBoxes[svg.dataset.svgIdx]);
+}
+function toggleVis(group, chip) {
+  var off = chip.classList.toggle('off');
+  document.querySelectorAll('[data-vis="' + group + '"]').forEach(function(el) {
+    el.style.display = off ? 'none' : '';
+  });
+}
 function showPcb(mode, btn) {
   document.getElementById('pcb-after').style.display = mode === 'after' ? 'block' : 'none';
   var bef = document.getElementById('pcb-before');
   if (bef) bef.style.display = mode === 'before' ? 'block' : 'none';
-  document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
+  btn.parentElement.querySelectorAll('.tab-btn').forEach(function(b) {
+    if (b.textContent.indexOf('PCB') >= 0) b.classList.remove('active');
+  });
   btn.classList.add('active');
 }
 </script>
