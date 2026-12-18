@@ -209,8 +209,25 @@ export function auditDdrTiming(
         : clkNets[0].flightTimePs;
     const clkRefNet = clkPairs.length > 0 ? clkPairs[0].pairName : clkNets[0].classification.net;
 
+    // Channel-aware CLK reference lookup for dual-channel LPDDR4/LPDDR4X/DDR5 boards
+    const clkDelayByChannel = new Map<string, number>();
+    for (const cp of clkPairs) {
+      const ch = analysisByNet.get(cp.positiveNet)?.classification.channel;
+      if (ch) {
+        clkDelayByChannel.set(ch, Number(((cp.positiveDelayPs + cp.negativeDelayPs) / 2).toFixed(2)));
+      }
+    }
+    for (const cn of clkNets) {
+      const ch = cn.classification.channel;
+      if (ch && !clkDelayByChannel.has(ch)) {
+        clkDelayByChannel.set(ch, cn.flightTimePs);
+      }
+    }
+
     const members = addrCmdMembers.map((m) => {
-      const delta = Number((m.flightTimePs - clkRefDelayPs).toFixed(2));
+      const ch = m.classification.channel;
+      const refDelay = (ch ? clkDelayByChannel.get(ch) : undefined) ?? clkRefDelayPs;
+      const delta = Number((m.flightTimePs - refDelay).toFixed(2));
       const margin = Number((profile.maxAddrCmdToClkSkewPs - Math.abs(delta)).toFixed(2));
       return {
         net: m.classification.net,
@@ -237,7 +254,7 @@ export function auditDdrTiming(
     };
   }
 
-  // 4. Fly-by Write-Leveling Check: for each DRAM, verify t_CLK(DRAM_i) - t_DQS(DRAM_i) within JEDEC window
+  // 4. Fly-by Write-Leveling Check (Channel-Aware): verify t_CLK(DRAM_i) - t_DQS(DRAM_i) within JEDEC window
   const flyByAudits: FlyByWriteLevelingAudit[] = [];
   const primaryClk = clkNets.find((n) => n.classification.diffPolarity === 'P') ?? clkNets[0];
   if (primaryClk && primaryClk.pinPairRoutes.length > 0) {
@@ -245,15 +262,25 @@ export function auditDdrTiming(
     for (const r of primaryClk.pinPairRoutes) {
       clkByDram.set(r.toDesignator, r.totalDelayPs);
     }
+    const clkByChannelDram = new Map<string, Map<string, number>>();
+    for (const cn of clkNets) {
+      const ch = cn.classification.channel;
+      if (!ch || cn.pinPairRoutes.length === 0) continue;
+      if (cn.classification.diffPolarity !== 'P' && clkByChannelDram.has(ch)) continue;
+      const m = new Map<string, number>();
+      for (const r of cn.pinPairRoutes) m.set(r.toDesignator, r.totalDelayPs);
+      clkByChannelDram.set(ch, m);
+    }
 
     for (const laneAudit of byteLaneAudits) {
       const dqsNet = laneAudit.dqsPositiveNet ?? laneAudit.dqsNegativeNet;
       if (!dqsNet) continue;
       const dqsAnalysis = analysisByNet.get(dqsNet);
       if (!dqsAnalysis || dqsAnalysis.dramDesignators.length === 0) continue;
+      const laneCh = dqsAnalysis.classification.channel;
 
       for (const dram of dqsAnalysis.dramDesignators) {
-        const clkDelay = clkByDram.get(dram);
+        const clkDelay = (laneCh ? clkByChannelDram.get(laneCh)?.get(dram) : undefined) ?? clkByDram.get(dram);
         if (clkDelay === undefined) continue;
         const dqsDelay = laneAudit.dqsRefDelayPs;
         const diff = Number((clkDelay - dqsDelay).toFixed(2));

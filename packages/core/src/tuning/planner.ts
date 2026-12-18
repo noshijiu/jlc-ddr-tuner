@@ -345,12 +345,18 @@ export function planDdrTuning(
   const liftedPairTargets = new Map<string, number>();
 
   if (audit.addrCmdAudit) {
-    const clkPair = audit.diffPairAudits.find((d) => d.kind === 'CLK');
-    if (clkPair) {
+    const clkPairs = audit.diffPairAudits.filter((d) => d.kind === 'CLK');
+    for (const clkPair of clkPairs) {
+      const ch = analysisByNet.get(clkPair.positiveNet)?.classification.channel;
       const pD = projectedDelayByNet.get(clkPair.positiveNet) ?? clkPair.positiveDelayPs;
       const nD = projectedDelayByNet.get(clkPair.negativeNet) ?? clkPair.negativeDelayPs;
       let baseTarget = Math.max(pD, nD);
-      const memberDelays = audit.addrCmdAudit.members.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs);
+      const matchingMembers = audit.addrCmdAudit.members.filter((m) => {
+        const mCh = analysisByNet.get(m.net)?.classification.channel;
+        return ch ? mCh === ch : !mCh || clkPairs.length === 1;
+      });
+      if (matchingMembers.length === 0) continue;
+      const memberDelays = matchingMembers.map((m) => projectedDelayByNet.get(m.net) ?? m.flightTimePs);
       const maxAddrDelay = Math.max(...memberDelays, baseTarget);
       const minAddrDelay = Math.min(...memberDelays, baseTarget);
       // Only lift CLK upward if a member actually approaches/exceeds +limit, and avoid stranding shorter members
@@ -453,18 +459,25 @@ export function planDdrTuning(
     }
   }
 
-  // --- STAGE 3: ADDR / CMD / CTRL <-> CLK Alignment ---
+  // --- STAGE 3: ADDR / CMD / CTRL <-> CLK Alignment (Channel-Aware) ---
   if (audit.addrCmdAudit) {
-    const clkPair = audit.diffPairAudits.find((d) => d.kind === 'CLK');
-    let clkTargetPs = audit.addrCmdAudit.clkFlightTimePs;
-    if (clkPair) {
-      const pD = projectedDelayByNet.get(clkPair.positiveNet) ?? clkPair.positiveDelayPs;
-      const nD = projectedDelayByNet.get(clkPair.negativeNet) ?? clkPair.negativeDelayPs;
-      clkTargetPs = (pD + nD) / 2;
+    const clkPairs = audit.diffPairAudits.filter((d) => d.kind === 'CLK');
+    let defaultClkTargetPs = audit.addrCmdAudit.clkFlightTimePs;
+    const clkTargetByChannel = new Map<string, number>();
+
+    for (const cp of clkPairs) {
+      const pD = projectedDelayByNet.get(cp.positiveNet) ?? cp.positiveDelayPs;
+      const nD = projectedDelayByNet.get(cp.negativeNet) ?? cp.negativeDelayPs;
+      const avg = (pD + nD) / 2;
+      const ch = analysisByNet.get(cp.positiveNet)?.classification.channel;
+      if (ch) clkTargetByChannel.set(ch, avg);
+      if (cp === clkPairs[0]) defaultClkTargetPs = avg;
     }
 
     const triggerThreshold = profile.maxAddrCmdToClkSkewPs * 0.55;
     for (const m of audit.addrCmdAudit.members) {
+      const ch = analysisByNet.get(m.net)?.classification.channel;
+      const clkTargetPs = (ch ? clkTargetByChannel.get(ch) : undefined) ?? defaultClkTargetPs;
       const cur = projectedDelayByNet.get(m.net) ?? m.flightTimePs;
       if (clkTargetPs - cur > triggerThreshold) {
         tuneSingleNet(m.net, clkTargetPs, 'addr-cmd-skew', tBranchSharedTrunkIds.get(m.net));
@@ -518,14 +531,35 @@ export function planDdrTuning(
     }
   }
   if (audit.addrCmdAudit) {
-    const groupName = 'DDR_ADDR_CMD_CTRL';
-    if (!existingGroupNames.has(groupName)) {
-      const clkNets = netAnalyses
-        .filter((n) => n.classification.groupKind === 'CLK')
-        .map((n) => n.classification.net);
-      const nets = [...clkNets, ...audit.addrCmdAudit.members.map((m) => m.net)];
-      if (nets.length >= 2) {
-        equalLengthGroupsToCreate.push({ name: groupName, nets });
+    const channels = new Set(
+      audit.addrCmdAudit.members
+        .map((m) => analysisByNet.get(m.net)?.classification.channel)
+        .filter((c): c is string => Boolean(c)),
+    );
+    if (channels.size > 1) {
+      for (const ch of [...channels].sort()) {
+        const groupName = `DDR_CH${ch}_ADDR_CMD`;
+        if (!existingGroupNames.has(groupName)) {
+          const clkNets = netAnalyses
+            .filter((n) => n.classification.groupKind === 'CLK' && n.classification.channel === ch)
+            .map((n) => n.classification.net);
+          const caNets = audit.addrCmdAudit.members
+            .filter((m) => analysisByNet.get(m.net)?.classification.channel === ch)
+            .map((m) => m.net);
+          const nets = [...clkNets, ...caNets];
+          if (nets.length >= 2) equalLengthGroupsToCreate.push({ name: groupName, nets });
+        }
+      }
+    } else {
+      const groupName = 'DDR_ADDR_CMD_CTRL';
+      if (!existingGroupNames.has(groupName)) {
+        const clkNets = netAnalyses
+          .filter((n) => n.classification.groupKind === 'CLK')
+          .map((n) => n.classification.net);
+        const nets = [...clkNets, ...audit.addrCmdAudit.members.map((m) => m.net)];
+        if (nets.length >= 2) {
+          equalLengthGroupsToCreate.push({ name: groupName, nets });
+        }
       }
     }
   }

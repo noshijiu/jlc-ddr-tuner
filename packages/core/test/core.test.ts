@@ -472,3 +472,51 @@ test('JLCPCB 4/6/8-layer impedance width solver and prioritized ECO checklist ge
   const csv = formatEcoChecklistCsv(eco);
   assert.ok(csv.startsWith('ECO_ID,Priority,Category'));
 });
+
+test('Dual-channel LPDDR4X-4266 channel-aware CLK<->CA and CLK<->DQS Write-Leveling matching', () => {
+  const base = createSyntheticFlyByBoard();
+  // Construct a dual-channel board where Channel B is 100 ps longer than Channel A;
+  // Channel B CA and DQS must match CHB_CLK (NOT CHA_CLK)!
+  const dualBoard: PcbSnapshot = {
+    ...base,
+    projectName: 'DualCh_LPDDR4X_Test',
+    components: [
+      { id: 'u1', designator: 'U1', name: 'RK3588_SOC', role: 'controller', layer: 1, x: 200, y: 500, rotation: 0 },
+      { id: 'u2', designator: 'U2', name: 'MT53E1G32_LPDDR4X', role: 'dram', layer: 1, x: 2000, y: 500, rotation: 0 },
+    ],
+    pads: [
+      { id: 'p1', net: 'LPDDR4X_CHA_CLK_T', layer: 1, x: 400, y: 400, width: 12, height: 12, padNumber: 'A1', componentDesignator: 'U1' },
+      { id: 'p2', net: 'LPDDR4X_CHA_CLK_T', layer: 1, x: 1400, y: 400, width: 12, height: 12, padNumber: 'A1', componentDesignator: 'U2' },
+      { id: 'p3', net: 'LPDDR4X_CHA_CLK_C', layer: 1, x: 400, y: 425, width: 12, height: 12, padNumber: 'A2', componentDesignator: 'U1' },
+      { id: 'p4', net: 'LPDDR4X_CHA_CLK_C', layer: 1, x: 1400, y: 425, width: 12, height: 12, padNumber: 'A2', componentDesignator: 'U2' },
+      { id: 'p5', net: 'LPDDR4X_CHA_CA0', layer: 1, x: 400, y: 500, width: 12, height: 12, padNumber: 'A3', componentDesignator: 'U1' },
+      { id: 'p6', net: 'LPDDR4X_CHA_CA0', layer: 1, x: 1400, y: 500, width: 12, height: 12, padNumber: 'A3', componentDesignator: 'U2' },
+      { id: 'p7', net: 'LPDDR4X_CHB_CLK_T', layer: 1, x: 400, y: 700, width: 12, height: 12, padNumber: 'B1', componentDesignator: 'U1' },
+      { id: 'p8', net: 'LPDDR4X_CHB_CLK_T', layer: 1, x: 2100, y: 700, width: 12, height: 12, padNumber: 'B1', componentDesignator: 'U2' },
+      { id: 'p9', net: 'LPDDR4X_CHB_CLK_C', layer: 1, x: 400, y: 725, width: 12, height: 12, padNumber: 'B2', componentDesignator: 'U1' },
+      { id: 'p10', net: 'LPDDR4X_CHB_CLK_C', layer: 1, x: 2100, y: 725, width: 12, height: 12, padNumber: 'B2', componentDesignator: 'U2' },
+      { id: 'p11', net: 'LPDDR4X_CHB_CA0', layer: 1, x: 400, y: 800, width: 12, height: 12, padNumber: 'B3', componentDesignator: 'U1' },
+      { id: 'p12', net: 'LPDDR4X_CHB_CA0', layer: 1, x: 2100, y: 800, width: 12, height: 12, padNumber: 'B3', componentDesignator: 'U2' },
+      { id: 'p13', net: 'LPDDR4X_CHB_DQS0_T', layer: 1, x: 400, y: 900, width: 12, height: 12, padNumber: 'B4', componentDesignator: 'U1' },
+      { id: 'p14', net: 'LPDDR4X_CHB_DQS0_T', layer: 1, x: 2100, y: 900, width: 12, height: 12, padNumber: 'B4', componentDesignator: 'U2' },
+      { id: 'p15', net: 'LPDDR4X_CHB_DQS0_C', layer: 1, x: 400, y: 925, width: 12, height: 12, padNumber: 'B5', componentDesignator: 'U1' },
+      { id: 'p16', net: 'LPDDR4X_CHB_DQS0_C', layer: 1, x: 2100, y: 925, width: 12, height: 12, padNumber: 'B5', componentDesignator: 'U2' },
+    ],
+    vias: [],
+    tracks: [
+      { id: 't1', net: 'LPDDR4X_CHA_CLK_T', layer: 1, start: { x: 400, y: 400 }, end: { x: 1400, y: 400 }, width: 6 },
+      { id: 't2', net: 'LPDDR4X_CHA_CLK_C', layer: 1, start: { x: 400, y: 425 }, end: { x: 1400, y: 425 }, width: 6 },
+      { id: 't3', net: 'LPDDR4X_CHA_CA0', layer: 1, start: { x: 400, y: 500 }, end: { x: 1400, y: 500 }, width: 6 },
+      { id: 't4', net: 'LPDDR4X_CHB_CLK_T', layer: 1, start: { x: 400, y: 700 }, end: { x: 2100, y: 700 }, width: 6 },
+      { id: 't5', net: 'LPDDR4X_CHB_CLK_C', layer: 1, start: { x: 400, y: 725 }, end: { x: 2100, y: 725 }, width: 6 },
+      { id: 't6', net: 'LPDDR4X_CHB_CA0', layer: 1, start: { x: 400, y: 800 }, end: { x: 2100, y: 800 }, width: 6 },
+      { id: 't7', net: 'LPDDR4X_CHB_DQS0_T', layer: 1, start: { x: 400, y: 900 }, end: { x: 2100, y: 900 }, width: 6 },
+      { id: 't8', net: 'LPDDR4X_CHB_DQS0_C', layer: 1, start: { x: 400, y: 925 }, end: { x: 2100, y: 925 }, width: 6 },
+    ],
+    pours: [{ id: 'gnd', net: 'GND', layer: 15, polygon: makeRectPolygon(200, 200, 2200, 900) }],
+    keepouts: [],
+  };
+  const rep = auditDdrPcb(dualBoard, { standard: 'LPDDR4X-4266' });
+  assert.equal(rep.summary.worstAddrCmdSkewPs, 0, 'Both CHA_CA0 and CHB_CA0 match their own channel CLK');
+  assert.equal(rep.summary.timingFailCount, 0, 'Channel-aware Write-Leveling must compare CHB_CLK - CHB_DQS0');
+});

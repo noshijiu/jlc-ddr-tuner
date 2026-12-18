@@ -496,8 +496,148 @@ export function buildDdr3TBranchSpec(): BenchmarkSpec {
   };
 }
 
+/**
+ * Benchmark 4: 6-Layer Dual-Channel LPDDR4X-4266 (RK3588 + MT53E1G32D2FW, JLC06161H-3313 stackup)
+ * Showcases dual-channel CHA/CHB independent CLK/CA/ByteLane matching, mixed L1 microstrip +
+ * L16 stripline velocity compensation, ultra-tight +/-5ps byte & <=2ps diff skew, and no external VTT!
+ */
+export function buildLpddr4xDualChSpec(): BenchmarkSpec {
+  const pads: BenchmarkSpec['pads'] = [];
+  const tracks: BenchmarkSpec['tracks'] = [];
+  const vias: BenchmarkSpec['vias'] = [];
+
+  const addSeg = (net: string, layer: number, x1: number, y1: number, x2: number, y2: number, width = 6) => {
+    tracks.push({ net, layer, x1, y1, x2, y2, width });
+  };
+
+  const addViaRouted = (net: string, y: number, endX: number, innerLayer: number, pin: string, viaShiftX = 0) => {
+    const v1x = 640 + viaShiftX;
+    const v2x = endX - 120 - viaShiftX;
+    pads.push(
+      { comp: 'U1', pin, net, layer: 1, x: 520, y, size: 12 },
+      { comp: 'U2', pin, net, layer: 1, x: endX, y, size: 12 },
+    );
+    vias.push(
+      { net, x: v1x, y, hole: 12, diameter: 24 },
+      { net, x: v2x, y, hole: 12, diameter: 24 },
+    );
+    addSeg(net, 1, 520, y, v1x, y, 6);
+    addSeg(net, innerLayer, v1x, y, v2x, y, 3.5);
+    addSeg(net, 1, v2x, y, endX, y, 6);
+  };
+
+  // --- CHANNEL A (Top L1 Microstrip, W=6.0 mil ~50 ohm on JLC 6L 3313) ---
+  pads.push(
+    { comp: 'U1', pin: 'A1', net: 'LPDDR4X_CHA_DQS0_T', layer: 1, x: 520, y: 400, size: 12 },
+    { comp: 'U2', pin: 'D3', net: 'LPDDR4X_CHA_DQS0_T', layer: 1, x: 2120, y: 400, size: 12 },
+    { comp: 'U1', pin: 'A2', net: 'LPDDR4X_CHA_DQS0_C', layer: 1, x: 520, y: 426, size: 12 },
+    { comp: 'U2', pin: 'E3', net: 'LPDDR4X_CHA_DQS0_C', layer: 1, x: 2060, y: 426, size: 12 },
+  );
+  addSeg('LPDDR4X_CHA_DQS0_T', 1, 520, 400, 2120, 400, 6);
+  addSeg('LPDDR4X_CHA_DQS0_C', 1, 520, 426, 2060, 426, 6);
+
+  const chAData = [
+    { net: 'LPDDR4X_CHA_DQ0', y: 520, endX: 1920, pin: 'B1' },
+    { net: 'LPDDR4X_CHA_DQ1', y: 620, endX: 1960, pin: 'B2' },
+    { net: 'LPDDR4X_CHA_DQ2', y: 720, endX: 1880, pin: 'B3' },
+    { net: 'LPDDR4X_CHA_DQ3', y: 820, endX: 2000, pin: 'B4' },
+    { net: 'LPDDR4X_CHA_DMI0', y: 920, endX: 1940, pin: 'B5' },
+  ];
+  for (const item of chAData) {
+    pads.push(
+      { comp: 'U1', pin: item.pin, net: item.net, layer: 1, x: 520, y: item.y, size: 12 },
+      { comp: 'U2', pin: item.pin, net: item.net, layer: 1, x: item.endX, y: item.y, size: 12 },
+    );
+    addSeg(item.net, 1, 520, item.y, item.endX, item.y, 6);
+  }
+
+  // Channel A CLK + CA0..CA2 + CS0
+  pads.push(
+    { comp: 'U1', pin: 'C1', net: 'LPDDR4X_CHA_CLK_T', layer: 1, x: 520, y: 1040, size: 12 },
+    { comp: 'U2', pin: 'J8', net: 'LPDDR4X_CHA_CLK_T', layer: 1, x: 2180, y: 1040, size: 12 },
+    { comp: 'U1', pin: 'C2', net: 'LPDDR4X_CHA_CLK_C', layer: 1, x: 520, y: 1066, size: 12 },
+    { comp: 'U2', pin: 'J9', net: 'LPDDR4X_CHA_CLK_C', layer: 1, x: 2120, y: 1066, size: 12 },
+  );
+  addSeg('LPDDR4X_CHA_CLK_T', 1, 520, 1040, 2180, 1040, 6);
+  addSeg('LPDDR4X_CHA_CLK_C', 1, 520, 1066, 2120, 1066, 6);
+
+  const chACa = [
+    { net: 'LPDDR4X_CHA_CA0', y: 1170, endX: 1980, pin: 'C3' },
+    { net: 'LPDDR4X_CHA_CA1', y: 1270, endX: 1940, pin: 'C4' },
+    { net: 'LPDDR4X_CHA_CA2', y: 1370, endX: 2010, pin: 'C5' },
+    { net: 'LPDDR4X_CHA_CS0', y: 1470, endX: 1960, pin: 'C6' },
+  ];
+  for (const item of chACa) {
+    pads.push(
+      { comp: 'U1', pin: item.pin, net: item.net, layer: 1, x: 520, y: item.y, size: 12 },
+      { comp: 'U2', pin: item.pin, net: item.net, layer: 1, x: item.endX, y: item.y, size: 12 },
+    );
+    addSeg(item.net, 1, 520, item.y, item.endX, item.y, 6);
+  }
+
+  // --- CHANNEL B (Mixed Inner L16 Stripline W=5.0mil + L1 Microstrip W=6.0mil, longer CHB_CLK!) ---
+  addViaRouted('LPDDR4X_CHB_DQS0_T', 1620, 2220, 16, 'D1', 0);
+  addViaRouted('LPDDR4X_CHB_DQS0_C', 1656, 2160, 16, 'D2', 40);
+  addViaRouted('LPDDR4X_CHB_DQ0', 1760, 2040, 16, 'D3', 0);
+  // CHB_DQ1 stays on L1 microstrip with the SAME geometric length as CHB_DQS0_T on L16 -> wave-velocity skew!
+  pads.push(
+    { comp: 'U1', pin: 'D4', net: 'LPDDR4X_CHB_DQ1', layer: 1, x: 520, y: 1860, size: 12 },
+    { comp: 'U2', pin: 'D4', net: 'LPDDR4X_CHB_DQ1', layer: 1, x: 2220, y: 1860, size: 12 },
+  );
+  addSeg('LPDDR4X_CHB_DQ1', 1, 520, 1860, 2220, 1860, 6);
+  addViaRouted('LPDDR4X_CHB_DQ2', 1960, 2000, 16, 'D5', 0);
+  addViaRouted('LPDDR4X_CHB_DQ3', 2060, 2060, 16, 'D6', 0);
+  addViaRouted('LPDDR4X_CHB_DMI0', 2160, 2020, 16, 'D7', 0);
+
+  // Channel B independent CLK (significantly longer delay than CHA_CLK to test channel-aware CLK<->CA!)
+  addViaRouted('LPDDR4X_CHB_CLK_T', 2280, 2320, 16, 'E1', 0);
+  addViaRouted('LPDDR4X_CHB_CLK_C', 2316, 2270, 16, 'E2', 40);
+  addViaRouted('LPDDR4X_CHB_CA0', 2420, 2140, 16, 'E3', 0);
+  addViaRouted('LPDDR4X_CHB_CA1', 2520, 2100, 16, 'E4', 0);
+  addViaRouted('LPDDR4X_CHB_CA2', 2620, 2160, 16, 'E5', 0);
+  addViaRouted('LPDDR4X_CHB_CS0', 2720, 2120, 16, 'E6', 0);
+
+  // GND & VDDQ_0V6 reference stitching
+  pads.push(
+    { comp: 'U1', pin: 'GND1', net: 'GND', layer: 1, x: 380, y: 290, size: 12 },
+    { comp: 'U2', pin: 'GND1', net: 'GND', layer: 1, x: 2380, y: 290, size: 12 },
+    { comp: 'U1', pin: 'VDDQ1', net: 'VDDQ_0V6', layer: 1, x: 380, y: 350, size: 12 },
+  );
+  addSeg('GND', 1, 380, 290, 2380, 290, 12);
+  addSeg('VDDQ_0V6', 1, 380, 350, 430, 350, 12);
+  vias.push(
+    { net: 'GND', x: 430, y: 290, hole: 12, diameter: 24 },
+    { net: 'GND', x: 2330, y: 290, hole: 12, diameter: 24 },
+    { net: 'VDDQ_0V6', x: 430, y: 350, hole: 12, diameter: 24 },
+  );
+
+  return {
+    id: 'lpddr4x-dualch-6layer',
+    projectFriendlyName: 'LPDDR4X_4266_DualCh_6Layer_Benchmark',
+    projectSlug: 'lpddr4x-dualch-6layer',
+    standard: 'LPDDR4X-4266',
+    copperLayers: 6,
+    boardWidthMil: 3000,
+    boardHeightMil: 3000,
+    description:
+      '6-Layer Dual-Channel LPDDR4X-4266 (RK3588 + MT53E1G32D2FW, JLC06161H-3313) board with independent CHA/CHB clocks, mixed L1+L16 velocity skew, and BGA package pin delays.',
+    components: [
+      { designator: 'U1', role: 'controller', name: 'RK3588_SOC', box: { x: 260, y: 340, w: 300, h: 2460 } },
+      { designator: 'U2', role: 'dram', name: 'MT53E1G32D2FW_LPDDR4X', box: { x: 1820, y: 340, w: 620, h: 2460 } },
+    ],
+    pads,
+    vias,
+    tracks,
+    pours: [
+      { net: 'GND', layer: 15, name: 'L2_GND_PLANE', x: 160, y: 200, w: 2680, h: 2660 },
+      { net: 'GND', layer: 17, name: 'L4_GND_PLANE', x: 160, y: 200, w: 2680, h: 2660 },
+      { net: 'VDDQ_0V6', layer: 18, name: 'L5_VDDQ_0V6_PLANE', x: 160, y: 200, w: 2680, h: 2660 },
+    ],
+  };
+}
+
 export function getAllBenchmarkSpecs(): BenchmarkSpec[] {
-  return [buildDdr3FlyBySpec(), buildDdr4P2PX16Spec(), buildDdr3TBranchSpec()];
+  return [buildDdr3FlyBySpec(), buildDdr4P2PX16Spec(), buildDdr3TBranchSpec(), buildLpddr4xDualChSpec()];
 }
 
 const CREATE_BENCHMARK_IN_EDA_JS = `
