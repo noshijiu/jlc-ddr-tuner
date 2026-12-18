@@ -3,13 +3,13 @@
 [![CI](https://github.com/noshijiu/jlc-ddr-tuner/actions/workflows/ci.yml/badge.svg)](https://github.com/noshijiu/jlc-ddr-tuner/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![JLCEDA Pro](https://img.shields.io/badge/JLCEDA%20Pro-v4.1.70%2B%20Verified%204.1.128-0ea5e9.svg)
-![Protocol](https://img.shields.io/badge/DDR-DDR3%20%2F%20DDR4-22c55e.svg)
+![Protocol](https://img.shields.io/badge/DDR-DDR3%20%2F%20DDR4%20%2F%20LPDDR4X%20%2F%20DDR5-22c55e.svg)
 
 > **嘉立创 AI 驱动硬件开发工具生态热身赛 — 工具生态赛道参赛作品**
 >
 > 参赛话题：#嘉立创EDA AI生态热身赛
 >
-> 面向 **DDR3 / DDR4 高速源同步总线** 的全栈布线调优工具链：一套零依赖物理与几何核心引擎（`@jlc-ddr-tuner/core`）同时驱动 **CLI 命令行与 CI 门禁**、**AI Agent MCP Server**、**嘉立创EDA专业版原生扩展插件 (`.eext`)** 以及 **零依赖交互式 SVG+HTML 闭环分析报告**。
+> 面向 **DDR3 / DDR4 / LPDDR4 / LPDDR4X / DDR5 高速源同步总线** 的全栈布线调优工作台：一套零依赖物理与几何核心引擎（`@jlc-ddr-tuner/core`）同时驱动 **CLI 命令行与 CI 门禁**、**9 工具 AI Agent MCP Server**、**嘉立创EDA专业版 4 标签页原生工作台插件 (`.eext` v1.1.0)** 以及 **零依赖交互式 SVG+HTML 闭环分析报告**。
 
 ---
 
@@ -40,11 +40,11 @@ DDR3 / DDR4 接口频率高、时序窗口极窄，传统人工拉蛇形线或�
 
 | 模块 | 包名 / 产物 | 核心能力 |
 | :--- | :--- | :--- |
-| **物理与算法核心** | `@jlc-ddr-tuner/core` | Hammerstad-Jensen 微带线 / Cohn 偏心带状线阻抗与飞行时间模型、过孔 Z 轴延时与 Stub 谐振、IC 封装 Pin Delay 补偿、DDR3/DDR4 拓扑自动提取（Fly-by / T-Branch / P2P）、5 维 SI/时序核查、动态 2D 障碍物地图 + 45° 倒角自适应蛇形求解器、零依赖交互式 HTML+SVG 报告 |
+| **物理与算法核心** | `@jlc-ddr-tuner/core` | Hammerstad-Jensen 微带线 / Cohn 偏心带状线阻抗与飞行时间模型、嘉立创 4/6/8 层（`7628/3313`）标准叠层阻抗线宽反算器、Vivado/CSV 芯片封装 Pin Delay 解析、DDR3/DDR4/LPDDR4/LPDDR4X/DDR5（含双通道 `CHA/CHB`）自动识别与拓扑提取、5 维 SI/时序核查、按网络白名单 (`targetNets`) 45° 倒角避障蛇形求解、P0/P1/P2 可落地 ECO 清单与交互式 HTML+SVG 报告 |
 | **嘉立创EDA 桥接层** | `@jlc-ddr-tuner/bridge` | 自动检测 `lceda-pro` / `easyeda-pro` CLI，全量提取叠层/导线/圆弧/过孔/焊盘/覆铜/禁布区/DRC，`beginCommandGroup / commitCommandGroup / rollbackCommandGroup` 原子事务写回 + 覆铜重建 + 基准工程生成 |
-| **命令行 & CI 工具** | `@jlc-ddr-tuner/cli` (`ddr-tuner`) | `doctor`、`profiles`、`calibrate-drc`、`audit`、`tune (--apply)`、`ci-check`、`benchmark-gen`，支持 `--pin-delays` 与 `--rules` 自定义覆盖 |
-| **MCP Server** | `@jlc-ddr-tuner/mcp` (`ddr-tuner-mcp`) | 标准 `stdio` MCP 服务，暴露 **7 个工具**（含 `ddr_calibrate_drc`）供 Claude Code / Cursor / Antigravity / QwenCode 等 AI Agent 直接调用 |
-| **原生 EDA 扩展插件** | [`releases/jlc-ddr-tuner.eext`](releases/jlc-ddr-tuner.eext) | 嘉立创EDA专业版内嵌侧边栏面板：一键校准 4/6/8 层 HDI 工艺 DRC、一键扫描、点击网络画布高亮、点击跨分割/串扰坐标一键跳转、原子蛇形绕线写回、一键撤销与导出 HTML 报告 |
+| **命令行 & CI 工具** | `@jlc-ddr-tuner/cli` (`ddr-tuner`) | `doctor`、`profiles`、`impedance`、`calibrate-drc`、`audit`、`eco`、`tune (--nets --apply)`、`ci-check`、`benchmark-gen`，支持 `--standard auto`、Vivado `.csv` `--pin-delays` 与 `--rules` 自定义覆盖 |
+| **MCP Server** | `@jlc-ddr-tuner/mcp` (`ddr-tuner-mcp`) | 标准 `stdio` MCP 服务，暴露 **9 个工具**（含 `ddr_calibrate_drc`、`ddr_generate_eco`、`ddr_calc_impedance`）供 Claude Code / Cursor / Antigravity / QwenCode 等 AI Agent 直接调用 |
+| **原生 EDA 扩展插件** | [`releases/jlc-ddr-tuner.eext`](releases/jlc-ddr-tuner.eext) | 嘉立创EDA专业版 v1.1.0 四标签页工程师工作台：**总览 & ECO（CSV/Markdown 导出 + 坐标跳转）**、**网络长度/时序明细与按组勾选绕线**、**Vivado/CSV 封装 Pin Delay 导入**、**嘉立创 4/6/8 层叠层阻抗线宽速算**、一键多层 HDI 规则校准与原子撤销 |
 
 详细算法原理与公式见 [`docs/architecture.md`](docs/architecture.md)，演示脚本见 [`docs/demo-guide.md`](docs/demo-guide.md)。
 

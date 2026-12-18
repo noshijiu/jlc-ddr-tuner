@@ -7,6 +7,7 @@ import {
 } from '../physics/stackup.js';
 import type {
   DdrSignalGroupKind,
+  DdrStandard,
   DdrTopologyType,
   LayerPhysicsModel,
   NetClassification,
@@ -52,19 +53,35 @@ export function classifyDdrNet(rawNet: string): NetClassification {
 
   // Exclude post-series-resistor termination stub nets like "DDR_A0_T", "DDR_RAS_N_T", "DDR_ODT_T"
   // (they are automatically bridged into their parent XNET across the 2-pin series resistor!).
-  // Keep genuine differential "_T" clocks/strobes like "CK_T" / "DQS0_T".
-  if (/_T$/i.test(upper) && !/(?:DQS\d*|CLK\d*|CK\d*)_T$/i.test(upper)) {
+  // Keep genuine differential "_T" clocks/strobes like "CK_T" / "DQS0_T" / "DQS0_A_T".
+  if (/_T$/i.test(upper) && !/(?:DQS\d*|CLK\d*|CK\d*)(?:[_-][AB01])?_T$/i.test(upper)) {
     return { net, groupKind: 'OTHER', isDdr: false };
   }
 
-  // Strip optional DDR/DRAM prefix like DDR3_, DDR4_, DDR_, DRAM0_, LPDDR4_, PS_DDR_
+  // Strip optional DDR/DRAM prefix like DDR3_, DDR4_, DDR_, DRAM0_, LPDDR4_, LPDDR4X_, DDR5_, PS_DDR_
   const hasExplicitDdrPrefix =
     sheetHasDdrContext ||
     /(^|_)(DDR[2345]?|LPDDR[345]?X?|DRAM\d*|SDRAM|MEM)(_|\b)/i.test(upper);
-  const stripped = upper
+  let stripped = upper
     .replace(/^(?:PS_)?(LPDDR[345]?X?|DDR[2345]?|DRAM\d*|SDRAM|MEM)[_-]?/i, '')
     .replace(/^S(?=DQS\d*)/i, '')
     .replace(/^SD(?=CLK\d*|CK\d*|BA\d|CKE\d*|WE)/i, '');
+
+  // Extract optional dual-channel tag for LPDDR4/LPDDR4X/DDR5 (e.g. CHA_DQ0, CHB_CA2, CH0_DQS0_T, DQ0_A, DQS0_B_T)
+  let channel: string | undefined;
+  const chPrefix = stripped.match(/^(?:CH|CHANNEL)[_-]?([AB01])[_-](.+)$/i);
+  if (chPrefix) {
+    channel = chPrefix[1].toUpperCase();
+    stripped = chPrefix[2];
+  } else {
+    const chMid = stripped.match(/^(.+?)[_-]([AB])([_-][PNTCB]|\+|-|#)?$/i);
+    if (chMid && hasExplicitDdrPrefix && /^(?:DQ\d*|DQS\d*|DMI\d*|DM\d*|CA\d+|CK\d*|CLK\d*|CS\d*|CKE\d*)$/i.test(chMid[1])) {
+      channel = chMid[2].toUpperCase();
+      stripped = `${chMid[1]}${chMid[3] ?? ''}`;
+    }
+  }
+  const chTag = channel ? `_CH${channel}` : '';
+  const channelLaneOffset = channel === 'B' || channel === '1' ? 2 : 0;
 
   // Helper to extract differential polarity
   const parseDiffPolarity = (s: string): { polarity?: 'P' | 'N'; base: string } => {
@@ -97,19 +114,21 @@ export function classifyDdrNet(rawNet: string): NetClassification {
     }
     const { polarity } = parseDiffPolarity(stripped);
     const resolvedPol: 'P' | 'N' = polarity ?? 'P';
+    const effectiveLane = lane < 2 && channelLaneOffset > 0 ? lane + channelLaneOffset : lane;
     return {
       net,
       groupKind: 'DQS',
-      byteLane: lane,
+      channel,
+      byteLane: effectiveLane,
       diffPolarity: resolvedPol,
-      diffPairName: `DDR_DQS${lane}`,
+      diffPairName: `DDR${chTag}_DQS${lane}`,
       isDdr: true,
     };
   }
 
   // 2.5 Clock Enable variant "CK_E" / "CKE" (must come BEFORE CLK match!)
   if (/^(?:CK_?E|CKE)(\d*)$/i.test(stripped) && (hasExplicitDdrPrefix || /^CKE\d*$/i.test(stripped))) {
-    return { net, groupKind: 'CTRL', isDdr: true };
+    return { net, groupKind: 'CTRL', channel, isDdr: true };
   }
 
   // 3. CLK differential clock (e.g. CLK_P, CLK_N, CK0_P, CK0_N, CK_T, CK_C, CLK0+, CLK0-, SDCLK0_P)
@@ -121,9 +140,10 @@ export function classifyDdrNet(rawNet: string): NetClassification {
     return {
       net,
       groupKind: 'CLK',
+      channel,
       bitIndex: parseInt(idx, 10),
       diffPolarity: resolvedPol,
-      diffPairName: `DDR_CLK${idx}`,
+      diffPairName: `DDR${chTag}_CLK${idx}`,
       isDdr: true,
     };
   }
@@ -135,6 +155,7 @@ export function classifyDdrNet(rawNet: string): NetClassification {
     return {
       net,
       groupKind: 'DQ',
+      channel,
       bitIndex: 64 + bit,
       byteLane: 8,
       isDdr: true,
@@ -144,37 +165,43 @@ export function classifyDdrNet(rawNet: string): NetClassification {
   if (dqMatch) {
     const bit = parseInt(dqMatch[1], 10);
     if (bit >= 0 && bit <= 71) {
+      const baseLane = Math.floor(bit / 8);
+      const effectiveLane = baseLane < 2 && channelLaneOffset > 0 ? baseLane + channelLaneOffset : baseLane;
       return {
         net,
         groupKind: 'DQ',
+        channel,
         bitIndex: bit,
-        byteLane: Math.floor(bit / 8),
+        byteLane: effectiveLane,
         isDdr: true,
       };
     }
   }
 
-  // 5. DM / DBI / DQM data mask lines
-  const dmMatch = stripped.match(/^(?:([LU])?DM|DQM|DBI)(\d*)(?:_?[NB]|#)?$/i);
-  if (dmMatch && (hasExplicitDdrPrefix || /^(?:[LU]?DM|DQM|DBI)\d*/i.test(stripped))) {
+  // 5. DM / DMI / DBI / DQM data mask lines (includes LPDDR4/4X DMI0..3)
+  const dmMatch = stripped.match(/^(?:([LU])?DM|DMI|DQM|DBI)(\d*)(?:_?[NB]|#)?$/i);
+  if (dmMatch && (hasExplicitDdrPrefix || /^(?:[LU]?DM|DMI|DQM|DBI)\d*/i.test(stripped))) {
     const lu = dmMatch[1]?.toUpperCase();
     const numStr = dmMatch[2];
     const lane = numStr ? parseInt(numStr, 10) : lu === 'U' ? 1 : 0;
+    const effectiveLane = lane < 2 && channelLaneOffset > 0 ? lane + channelLaneOffset : lane;
     return {
       net,
       groupKind: 'DM',
-      byteLane: lane,
+      channel,
+      byteLane: effectiveLane,
       isDdr: true,
     };
   }
 
-  // 6. ADDR / BA / BG address & bank lines
-  const addrMatch = stripped.match(/^(?:A|ADDR|BA|BG)(\d{1,2})$/i);
-  if (addrMatch && (hasExplicitDdrPrefix || /^(?:BA|BG)\d$/i.test(stripped))) {
+  // 6. ADDR / BA / BG / CA address & multiplexed command-address lines (LPDDR4 CA0..5, DDR5 CA0..13)
+  const addrMatch = stripped.match(/^(?:A|ADDR|BA|BG|CA)(\d{1,2})$/i);
+  if (addrMatch && (hasExplicitDdrPrefix || /^(?:BA|BG)\d$/i.test(stripped) || /^CA\d{1,2}$/i.test(stripped) && hasExplicitDdrPrefix)) {
     const bit = parseInt(addrMatch[1], 10);
     return {
       net,
       groupKind: 'ADDR',
+      channel,
       bitIndex: bit,
       isDdr: true,
     };
@@ -184,12 +211,12 @@ export function classifyDdrNet(rawNet: string): NetClassification {
   // Supports active-low prefix "nRAS"/"N_RAS" as well as suffix "_N"/"_B"/"#"/"~{RAS}"
   const cmdMatch = /^(?:N_?)?(RAS|CAS|WE|ACT|PAR|PARITY|ALERT)(?:_?[NB]|#)?$/i.test(stripped);
   if (cmdMatch && (hasExplicitDdrPrefix || /^(?:N_?)?(RAS|CAS|ACT|PARITY)/i.test(stripped))) {
-    return { net, groupKind: 'CMD', isDdr: true };
+    return { net, groupKind: 'CMD', channel, isDdr: true };
   }
 
   const ctrlMatch = /^(?:N_?)?(CS|CKE|ODT|RST|RESET)(\d*)(?:_?[NB]|#)?$/i.test(stripped);
   if (ctrlMatch && (hasExplicitDdrPrefix || /^(?:CKE|ODT)/i.test(stripped))) {
-    return { net, groupKind: 'CTRL', isDdr: true };
+    return { net, groupKind: 'CTRL', channel, isDdr: true };
   }
 
   return { net, groupKind: 'OTHER', isDdr: false };
@@ -977,4 +1004,57 @@ export function extractDdrTopologies(snapshot: PcbSnapshot): {
     netAnalyses,
     detectedTopology,
   };
+}
+
+/**
+ * Automatically infer the most likely JEDEC DDR standard from net names, component names, and project metadata.
+ */
+export function detectRecommendedDdrStandard(snapshot: PcbSnapshot): {
+  standard: DdrStandard;
+  confidence: 'high' | 'medium' | 'low';
+  reason: string;
+} {
+  const allNames: string[] = [snapshot.projectName ?? '', snapshot.boardName ?? ''];
+  for (const c of snapshot.components) {
+    if (c.name) allNames.push(c.name);
+    if (c.value) allNames.push(c.value);
+  }
+  const netSet = new Set<string>();
+  for (const t of snapshot.tracks) if (t.net) netSet.add(t.net);
+  for (const p of snapshot.pads) if (p.net) netSet.add(p.net);
+  const nets = [...netSet];
+  const corpus = [...allNames, ...nets].join(' ').toUpperCase();
+
+  if (/DDR5|MT60B|H5CG|K3KL/i.test(corpus) || nets.some((n) => /CA1[0-3]\b/i.test(n))) {
+    return { standard: 'DDR5-4800', confidence: 'high', reason: '检测到 DDR5 颗粒/网络标识（DDR5 / CA10..13）' };
+  }
+  if (/LPDDR4X|MT53E|K4UBE|H9HCNNN/i.test(corpus)) {
+    return { standard: 'LPDDR4X-4266', confidence: 'high', reason: '检测到 LPDDR4X 颗粒或网络命名标识' };
+  }
+  if (
+    /LPDDR4|MT53D|MT53B|K4F6E|K4F8E/i.test(corpus) ||
+    (nets.some((n) => /(?:^|_|\/)DMI\d/i.test(n)) && nets.some((n) => /(?:^|_|\/)CA[0-5]\b/i.test(n)))
+  ) {
+    return { standard: 'LPDDR4-3200', confidence: 'high', reason: '检测到 LPDDR4 专属信号（DMI + CA0..5）' };
+  }
+  if (
+    /DDR4|MT40A|K4A[48]G|H5AN/i.test(corpus) ||
+    nets.some((n) => /(?:^|_|\/)(?:BG\d|ACT_?N|PARITY)\b/i.test(n))
+  ) {
+    const is3200 = /3200|RDIMM/i.test(corpus);
+    return {
+      standard: is3200 ? 'DDR4-3200' : 'DDR4-2400',
+      confidence: 'high',
+      reason: '检测到 DDR4 专属信号（BG / ACT_N / PARITY）或 DDR4 型号',
+    };
+  }
+  if (/DDR3L?|MT41[JK]|K4B[24]G|H5TC|IS43TR/i.test(corpus) || nets.some((n) => /(?:RAS|CAS|BA2)/i.test(n))) {
+    const is1333 = /1333|T-?BRANCH/i.test(corpus);
+    return {
+      standard: is1333 ? 'DDR3-1333' : 'DDR3-1600',
+      confidence: 'medium',
+      reason: '检测到 DDR3/DDR3L 信号特征（RAS/CAS/BA）或颗粒型号',
+    };
+  }
+  return { standard: 'DDR3-1600', confidence: 'low', reason: '未检测到明确代际后缀，默认回退 DDR3-1600' };
 }

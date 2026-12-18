@@ -8,10 +8,16 @@ import {
   applyTuningPlanToSnapshot,
   auditDdrPcb,
   compareAuditReports,
+  detectRecommendedDdrStandard,
+  formatEcoChecklistMarkdown,
+  generateEcoChecklist,
   generateHtmlReport,
   listDdrRuleProfiles,
+  parsePackageDelayTable,
   planDdrTuning,
+  solveJlcImpedanceWidth,
   type DdrStandard,
+  type JlcStackupId,
   type PcbSnapshot,
 } from '@jlc-ddr-tuner/core';
 import {
@@ -24,7 +30,23 @@ import {
   type JlcProcessTier,
 } from '@jlc-ddr-tuner/bridge';
 
-const standardEnum = z.enum(['DDR3-1333', 'DDR3-1600', 'DDR4-2400', 'DDR4-3200']);
+const standardEnum = z.enum([
+  'AUTO',
+  'DDR3-1333',
+  'DDR3-1600',
+  'DDR4-2400',
+  'DDR4-3200',
+  'LPDDR4-3200',
+  'LPDDR4X-4266',
+  'DDR5-4800',
+]);
+
+function resolveMcpStandard(standard: string, snapshot: PcbSnapshot): DdrStandard {
+  if (standard === 'AUTO') {
+    return detectRecommendedDdrStandard(snapshot).standard;
+  }
+  return standard as DdrStandard;
+}
 
 async function loadTargetSnapshot(params: {
   projectPath?: string;
@@ -47,7 +69,7 @@ async function loadTargetSnapshot(params: {
 
 const server = new McpServer({
   name: 'jlc-ddr-tuner',
-  version: '1.0.0',
+  version: '1.1.0',
 });
 
 server.tool(
@@ -87,23 +109,29 @@ server.tool(
 
 server.tool(
   'ddr_audit_pcb',
-  'Audit a JLCEDA Pro DDR PCB (.eprj3, active sessionId, or .json snapshot) for Time-of-Flight, intra-byte/diff/CA skew, Fly-by/T-branch topology, 3W/4W crosstalk, reference plane split crossings, and VTT/impedance compliance.',
+  'Audit a JLCEDA Pro DDR PCB (.eprj3, active sessionId, or .json snapshot) for Time-of-Flight, intra-byte/diff/CA skew, Fly-by/T-branch topology, 3W/4W crosstalk, reference plane split crossings, and VTT/impedance compliance. Supports DDR3/DDR4/LPDDR4/LPDDR4X/DDR5 and AUTO standard detection.',
   {
     projectPath: z.string().optional().describe('Absolute path to .eprj3 or .epro project'),
     sessionId: z.string().optional().describe('Active JLCEDA Pro CLI session ID'),
     snapshotPath: z.string().optional().describe('Path to extracted PCB snapshot .json'),
-    standard: standardEnum.default('DDR3-1600').describe('Target DDR speed grade'),
+    standard: standardEnum.default('AUTO').describe('Target DDR speed grade (or AUTO to detect from board)'),
     packageDelaysPs: z
       .record(z.number())
       .optional()
       .describe('Optional IC package pin delay overrides in ps (keyed by "U1.A1" or net name)'),
+    packageDelaysCsv: z
+      .string()
+      .optional()
+      .describe('Optional raw Vivado CSV or generic CSV/TSV package pin-delay table text'),
   },
-  async ({ projectPath, sessionId, snapshotPath, standard, packageDelaysPs }) => {
+  async ({ projectPath, sessionId, snapshotPath, standard, packageDelaysPs, packageDelaysCsv }) => {
     const { snapshot: rawSnap } = await loadTargetSnapshot({ projectPath, sessionId, snapshotPath });
-    const snapshot = packageDelaysPs
-      ? { ...rawSnap, packageDelaysPs: { ...(rawSnap.packageDelaysPs ?? {}), ...packageDelaysPs } }
-      : rawSnap;
-    const report = auditDdrPcb(snapshot, { standard: standard as DdrStandard });
+    const parsedCsv = packageDelaysCsv ? parsePackageDelayTable(packageDelaysCsv).delaysPs : {};
+    const mergedDelays = { ...(rawSnap.packageDelaysPs ?? {}), ...parsedCsv, ...(packageDelaysPs ?? {}) };
+    const snapshot =
+      Object.keys(mergedDelays).length > 0 ? { ...rawSnap, packageDelaysPs: mergedDelays } : rawSnap;
+    const resolvedStd = resolveMcpStandard(standard, snapshot);
+    const report = auditDdrPcb(snapshot, { standard: resolvedStd });
     return {
       content: [
         {
@@ -117,19 +145,21 @@ server.tool(
 
 server.tool(
   'ddr_plan_tuning',
-  'Generate a collision-free 45-degree chamfered serpentine tuning plan and simulated before/after timing margin comparison (dry-run, does not modify the PCB).',
+  'Generate a collision-free 45-degree chamfered serpentine tuning plan (optionally filtered to specific targetNets) and simulated before/after timing margin comparison (dry-run, does not modify the PCB).',
   {
     projectPath: z.string().optional(),
     sessionId: z.string().optional(),
     snapshotPath: z.string().optional(),
-    standard: standardEnum.default('DDR3-1600'),
+    standard: standardEnum.default('AUTO'),
+    targetNets: z.array(z.string()).optional().describe('Optional whitelist of net names to tune selectively'),
   },
-  async ({ projectPath, sessionId, snapshotPath, standard }) => {
+  async ({ projectPath, sessionId, snapshotPath, standard, targetNets }) => {
     const { snapshot } = await loadTargetSnapshot({ projectPath, sessionId, snapshotPath });
-    const before = auditDdrPcb(snapshot, { standard: standard as DdrStandard });
-    const plan = planDdrTuning(snapshot, { standard: standard as DdrStandard });
+    const resolvedStd = resolveMcpStandard(standard, snapshot);
+    const before = auditDdrPcb(snapshot, { standard: resolvedStd });
+    const plan = planDdrTuning(snapshot, { standard: resolvedStd, targetNets });
     const simulated = applyTuningPlanToSnapshot(snapshot, plan);
-    const after = auditDdrPcb(simulated, { standard: standard as DdrStandard });
+    const after = auditDdrPcb(simulated, { standard: resolvedStd });
     const comparison = compareAuditReports(before, after);
 
     return {
@@ -175,20 +205,22 @@ server.tool(
 
 server.tool(
   'ddr_apply_tuning',
-  'Transactionally apply collision-free serpentine meanders and native Equal-Length/Differential-Pair rules to a live JLCEDA Pro PCB, save, run native DRC verification, and return real before/after closed-loop metrics.',
+  'Transactionally apply collision-free serpentine meanders (optionally filtered to targetNets) and native Equal-Length/Differential-Pair rules to a live JLCEDA Pro PCB, save, run native DRC verification, and return real before/after closed-loop metrics.',
   {
     projectPath: z.string().optional(),
     sessionId: z.string().optional(),
-    standard: standardEnum.default('DDR3-1600'),
+    standard: standardEnum.default('AUTO'),
+    targetNets: z.array(z.string()).optional().describe('Optional whitelist of net names to tune selectively'),
     syncRules: z.boolean().default(true).describe('Also create native Differential Pairs and Equal-Length Net Groups in JLCEDA Pro'),
   },
-  async ({ projectPath, sessionId, standard, syncRules }) => {
+  async ({ projectPath, sessionId, standard, targetNets, syncRules }) => {
     if (!projectPath && !sessionId) {
       throw new Error('Either projectPath or sessionId is required for live writeback.');
     }
     const { snapshot: beforeSnap } = await loadTargetSnapshot({ projectPath, sessionId });
-    const beforeAudit = auditDdrPcb(beforeSnap, { standard: standard as DdrStandard });
-    const plan = planDdrTuning(beforeSnap, { standard: standard as DdrStandard });
+    const resolvedStd = resolveMcpStandard(standard, beforeSnap);
+    const beforeAudit = auditDdrPcb(beforeSnap, { standard: resolvedStd });
+    const plan = planDdrTuning(beforeSnap, { standard: resolvedStd, targetNets });
 
     const wb = await applyTuningPlanToLivePcb({
       plan,
@@ -201,7 +233,7 @@ server.tool(
     });
 
     const afterSnap = wb.afterSnapshot ?? applyTuningPlanToSnapshot(beforeSnap, plan);
-    const afterAudit = auditDdrPcb(afterSnap, { standard: standard as DdrStandard });
+    const afterAudit = auditDdrPcb(afterSnap, { standard: resolvedStd });
     const comparison = compareAuditReports(beforeAudit, afterAudit);
 
     return {
@@ -255,19 +287,20 @@ server.tool(
     projectPath: z.string().optional(),
     sessionId: z.string().optional(),
     snapshotPath: z.string().optional(),
-    standard: standardEnum.default('DDR3-1600'),
+    standard: standardEnum.default('AUTO'),
     includeSimulatedTuning: z.boolean().default(true),
     outputHtmlPath: z.string().describe('Destination path for the generated .html report'),
   },
   async ({ projectPath, sessionId, snapshotPath, standard, includeSimulatedTuning, outputHtmlPath }) => {
     const { snapshot } = await loadTargetSnapshot({ projectPath, sessionId, snapshotPath });
-    const beforeAudit = auditDdrPcb(snapshot, { standard: standard as DdrStandard });
+    const resolvedStd = resolveMcpStandard(standard, snapshot);
+    const beforeAudit = auditDdrPcb(snapshot, { standard: resolvedStd });
 
     let html: string;
     if (includeSimulatedTuning) {
-      const plan = planDdrTuning(snapshot, { standard: standard as DdrStandard });
+      const plan = planDdrTuning(snapshot, { standard: resolvedStd });
       const afterSnapshot = applyTuningPlanToSnapshot(snapshot, plan);
-      const afterAudit = auditDdrPcb(afterSnapshot, { standard: standard as DdrStandard });
+      const afterAudit = auditDdrPcb(afterSnapshot, { standard: resolvedStd });
       const comparison = compareAuditReports(beforeAudit, afterAudit);
       html = generateHtmlReport({
         beforeSnapshot: snapshot,
@@ -317,6 +350,62 @@ server.tool(
         {
           type: 'text',
           text: JSON.stringify(result, null, 2),
+        },
+      ],
+    };
+  },
+);
+
+server.tool(
+  'ddr_generate_eco',
+  'Generate a prioritized (P0/P1/P2) actionable Engineering Change Order (ECO) checklist with exact coordinates, exact mil/ps length compensation targets, auto-fixable flags, and ready-to-paste Markdown.',
+  {
+    projectPath: z.string().optional(),
+    sessionId: z.string().optional(),
+    snapshotPath: z.string().optional(),
+    standard: standardEnum.default('AUTO'),
+  },
+  async ({ projectPath, sessionId, snapshotPath, standard }) => {
+    const { snapshot } = await loadTargetSnapshot({ projectPath, sessionId, snapshotPath });
+    const resolvedStd = resolveMcpStandard(standard, snapshot);
+    const audit = auditDdrPcb(snapshot, { standard: resolvedStd });
+    const plan = planDdrTuning(snapshot, { standard: resolvedStd });
+    const eco = generateEcoChecklist(audit, plan);
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({ eco, markdown: formatEcoChecklistMarkdown(eco) }, null, 2),
+        },
+      ],
+    };
+  },
+);
+
+server.tool(
+  'ddr_calc_impedance',
+  'Calculate recommended single-ended (Z0) and edge-coupled differential (Zdiff) trace widths and propagation speeds for standard JLCPCB 4/6/8-layer impedance-controlled stackups (7628 / 3313).',
+  {
+    stackupId: z
+      .enum(['JLC04161H-7628', 'JLC04161H-3313', 'JLC06161H-3313', 'JLC08161H-3313'])
+      .default('JLC06161H-3313')
+      .describe('Standard JLCPCB impedance-controlled stackup ID'),
+    targetZ0Ohm: z.number().default(50).describe('Target single-ended impedance in ohms (e.g. 50 for DDR3/LPDDR4X, 40 for DDR4/DDR5)'),
+    targetZdiffOhm: z.number().default(100).describe('Target differential impedance in ohms (e.g. 100 or 80)'),
+    preferredDiffSpacingMil: z.number().default(5.0).describe('Preferred edge-to-edge differential pair spacing in mil'),
+  },
+  async ({ stackupId, targetZ0Ohm, targetZdiffOhm, preferredDiffSpacingMil }) => {
+    const solution = solveJlcImpedanceWidth(
+      stackupId as JlcStackupId,
+      targetZ0Ohm,
+      targetZdiffOhm,
+      preferredDiffSpacingMil,
+    );
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(solution, null, 2),
         },
       ],
     };

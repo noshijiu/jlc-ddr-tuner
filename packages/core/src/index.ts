@@ -1,7 +1,9 @@
 export * from './types.js';
 export * from './rules/presets.js';
+export * from './rules/packageDelayParser.js';
 export * from './geometry/geom.js';
 export * from './physics/stackup.js';
+export * from './physics/jlcStackups.js';
 export * from './topology/extractor.js';
 export * from './audit/timing.js';
 export * from './audit/crosstalk.js';
@@ -13,3 +15,4 @@ export * from './tuning/serpentine.js';
 export * from './tuning/planner.js';
 export * from './tuning/comparison.js';
 export * from './report/htmlReport.js';
+export * from './report/ecoChecklist.js';

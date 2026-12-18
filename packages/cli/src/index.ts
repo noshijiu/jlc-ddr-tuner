@@ -5,11 +5,19 @@ import {
   applyTuningPlanToSnapshot,
   auditDdrPcb,
   compareAuditReports,
+  detectRecommendedDdrStandard,
+  formatEcoChecklistCsv,
+  formatEcoChecklistMarkdown,
+  generateEcoChecklist,
   generateHtmlReport,
   listDdrRuleProfiles,
+  listJlcStackups,
+  parsePackageDelayTable,
   planDdrTuning,
+  solveJlcImpedanceWidth,
   type DdrRuleProfile,
   type DdrStandard,
+  type JlcStackupId,
   type PcbSnapshot,
 } from '@jlc-ddr-tuner/core';
 import {
@@ -61,22 +69,28 @@ function parseArgs(argv: string[]): ParsedArgs {
 
 function printHelp(): void {
   console.log(`
-jlc-ddr-tuner (嘉立创EDA DDR 布线调优助手 CLI) v1.0.0
+jlc-ddr-tuner (嘉立创EDA DDR 布线调优助手 CLI) v1.1.0
 
 用法:
   ddr-tuner doctor
       检测本地嘉立创EDA专业版 (lceda-pro / easyeda-pro) 安装、桥接与运行模式
 
   ddr-tuner profiles
-      列出内置 DDR3/DDR4 规范规则模板
+      列出内置 DDR3 / DDR4 / LPDDR4 / LPDDR4X / DDR5 规范规则模板
 
-  ddr-tuner audit <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--rules rules.json] [--pin-delays delays.json] [--session <id>] [--json out.json] [--html out.html]
-      执行全维度 DDR 合规核查（飞行时间 + 芯片封装 Pin Delay、差分/字节组/CA 偏斜、Fly-by/T 型拓扑、3W/4W 串扰、跨分割与端接）
+  ddr-tuner impedance [--stackup JLC06161H-3313] [--z0 50] [--zdiff 100] [--spacing 5]
+      嘉立创标准 4/6/8 层叠层（7628 / 3313）单端与差分阻抗推荐线宽速算
 
-  ddr-tuner tune <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--rules rules.json] [--pin-delays delays.json] [--session <id>] [--apply] [--no-sync-rules] [--html report.html] [--json out.json]
-      生成无 DRC 冲突的 45° 倒角蛇形绕线方案；添加 --apply 事务性写回嘉立创EDA 并执行 DRC 复核与前后闭环对比
+  ddr-tuner audit <project.eprj3 | snapshot.json> [--standard auto|DDR3-1600|DDR4-2400|LPDDR4X-4266|DDR5-4800] [--rules rules.json] [--pin-delays delays.csv|json] [--session <id>] [--json out.json] [--html out.html]
+      执行全维度 DDR 合规核查（飞行时间 + Vivado/CSV 芯片封装 Pin Delay、差分/字节组/CA 偏斜、Fly-by/T 型拓扑、3W/4W 串扰、跨分割与端接）
 
-  ddr-tuner ci-check <project.eprj3 | snapshot.json> [--standard DDR3-1600] [--rules rules.json] [--pin-delays delays.json] [--min-score 80]
+  ddr-tuner eco <project.eprj3 | snapshot.json> [--standard auto] [--pin-delays delays.csv|json] [--session <id>] [--md eco.md] [--csv eco.csv]
+      生成按 P0/P1/P2 优先级排序的工程师可落地 ECO 整改清单（含坐标、精确补绕 mil/ps 与可自动修复标记）
+
+  ddr-tuner tune <project.eprj3 | snapshot.json> [--standard auto] [--nets DQ0,DQ1,...] [--rules rules.json] [--pin-delays delays.csv|json] [--session <id>] [--apply] [--no-sync-rules] [--html report.html] [--json out.json]
+      生成无 DRC 冲突的 45° 倒角蛇形绕线方案（支持 --nets 选择性调优）；添加 --apply 事务性写回嘉立创EDA 并执行 DRC 复核与前后闭环对比
+
+  ddr-tuner ci-check <project.eprj3 | snapshot.json> [--standard auto] [--rules rules.json] [--pin-delays delays.csv|json] [--min-score 80]
       CI/CD 质量门禁检查（通过返回退出码 0，失败返回 1）
 
   ddr-tuner calibrate-drc <project.eprj3> [--tier 4layer-hdi|6layer-hdi|8layer-hdi] [--session <id>]
@@ -138,9 +152,38 @@ async function main(): Promise<void> {
     const profiles = listDdrRuleProfiles();
     for (const p of profiles) {
       console.log(
-        `- ${p.id.padEnd(10)} | ${p.name} | Diff <= ${p.maxDiffIntraPairSkewPs}ps | Byte <= ±${p.maxIntraByteSkewPs}ps | CA <= ±${p.maxAddrCmdToClkSkewPs}ps | Z0=${p.singleEndedImpedanceOhm}Ω / Zdiff=${p.diffImpedanceOhm}Ω`,
+        `- ${p.id.padEnd(13)} | ${p.name} | Diff <= ${p.maxDiffIntraPairSkewPs}ps | Byte <= ±${p.maxIntraByteSkewPs}ps | CA <= ±${p.maxAddrCmdToClkSkewPs}ps | Z0=${p.singleEndedImpedanceOhm}Ω / Zdiff=${p.diffImpedanceOhm}Ω`,
       );
     }
+    return;
+  }
+
+  if (command === 'impedance') {
+    const stackupId = (typeof flags.stackup === 'string' ? flags.stackup : 'JLC06161H-3313') as JlcStackupId;
+    const z0 = typeof flags.z0 === 'string' ? Number(flags.z0) : 50;
+    const zdiff = typeof flags.zdiff === 'string' ? Number(flags.zdiff) : 100;
+    const spacing = typeof flags.spacing === 'string' ? Number(flags.spacing) : 5.0;
+    if (flags.list) {
+      for (const s of listJlcStackups()) {
+        console.log(`- ${s.id.padEnd(16)} | ${s.name} | 最小线宽/距 ${s.minTraceSpaceMil}mil | 过孔 ${s.minViaHolePadMm}`);
+      }
+      return;
+    }
+    const sol = solveJlcImpedanceWidth(stackupId, z0, zdiff, spacing);
+    console.log(`\n══════════════════════════════════════════════════════════════`);
+    console.log(` ${sol.stackup.name} (${sol.stackup.id})`);
+    console.log(` 工艺能力: 最小线宽/距 ${sol.stackup.minTraceSpaceMil} mil | 最小过孔 ${sol.stackup.minViaHolePadMm}`);
+    console.log(`──────────────────────────────────────────────────────────────`);
+    for (const r of sol.recommendations) {
+      console.log(` [${r.layerName}] (${r.structure}, 参考 ${r.referenceLayers})`);
+      console.log(
+        `   单端 ${z0}Ω: 推荐线宽 ${r.singleEnded.widthMil} mil (${r.singleEnded.widthMm} mm) → 实算 ${r.singleEnded.actualZ0Ohm} Ω | 延时 ${r.singleEnded.delayPsPerMil} ps/mil`,
+      );
+      console.log(
+        `   差分 ${zdiff}Ω: 推荐线宽/间距 ${r.differential.widthMil} / ${r.differential.spacingMil} mil (${r.differential.widthMm}/${r.differential.spacingMm} mm) → 实算 ${r.differential.actualZdiffOhm} Ω`,
+      );
+    }
+    console.log(`══════════════════════════════════════════════════════════════\n`);
     return;
   }
 
@@ -160,7 +203,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const standard = (typeof flags.standard === 'string' ? flags.standard : 'DDR3-1600') as DdrStandard;
+  const rawStandard = typeof flags.standard === 'string' ? flags.standard : 'auto';
   const sessionId = typeof flags.session === 'string' ? flags.session : undefined;
   const profileOverrides: Partial<DdrRuleProfile> | undefined =
     typeof flags.rules === 'string'
@@ -168,19 +211,56 @@ async function main(): Promise<void> {
       : undefined;
   const pinDelaysOverride: Record<string, number> | undefined =
     typeof flags['pin-delays'] === 'string'
-      ? (JSON.parse(fs.readFileSync(path.resolve(flags['pin-delays']), 'utf8')) as Record<string, number>)
+      ? parsePackageDelayTable(fs.readFileSync(path.resolve(flags['pin-delays']), 'utf8'), {
+          defaultDesignator: typeof flags['default-designator'] === 'string' ? flags['default-designator'] : undefined,
+        }).delaysPs
       : undefined;
+  const targetNets: string[] | undefined =
+    typeof flags.nets === 'string'
+      ? flags.nets
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+
+  const resolveStandardForSnap = (snap: PcbSnapshot): DdrStandard => {
+    if (rawStandard.toLowerCase() === 'auto') {
+      const det = detectRecommendedDdrStandard(snap);
+      console.log(`[AUTO] 自动识别协议: ${det.standard} (${det.reason})`);
+      return det.standard;
+    }
+    return rawStandard as DdrStandard;
+  };
 
   const mergePinDelays = (snap: PcbSnapshot): PcbSnapshot =>
     pinDelaysOverride
       ? { ...snap, packageDelaysPs: { ...(snap.packageDelaysPs ?? {}), ...pinDelaysOverride } }
       : snap;
 
-  if (command === 'audit' || command === 'ci-check') {
+  if (command === 'audit' || command === 'ci-check' || command === 'eco') {
     const resolved = await resolveSnapshot(positional[0], sessionId);
     const snapshot = mergePinDelays(resolved.snapshot);
+    const standard = resolveStandardForSnap(snapshot);
     const report = auditDdrPcb(snapshot, { standard, profileOverrides });
     printAuditSummary(report);
+
+    if (command === 'eco') {
+      const plan = planDdrTuning(snapshot, { standard, profileOverrides, targetNets });
+      const eco = generateEcoChecklist(report, plan);
+      const md = formatEcoChecklistMarkdown(eco);
+      console.log(md);
+      if (typeof flags.md === 'string') {
+        fs.mkdirSync(path.dirname(path.resolve(flags.md)), { recursive: true });
+        fs.writeFileSync(flags.md, md, 'utf8');
+        console.log(`✓ ECO Markdown 已写入: ${flags.md}`);
+      }
+      if (typeof flags.csv === 'string') {
+        fs.mkdirSync(path.dirname(path.resolve(flags.csv)), { recursive: true });
+        fs.writeFileSync(flags.csv, '\uFEFF' + formatEcoChecklistCsv(eco), 'utf8');
+        console.log(`✓ ECO CSV 已写入: ${flags.csv}`);
+      }
+      return;
+    }
 
     if (typeof flags.json === 'string') {
       fs.mkdirSync(path.dirname(path.resolve(flags.json)), { recursive: true });
@@ -236,11 +316,12 @@ async function main(): Promise<void> {
 
     try {
       snapshot = mergePinDelays(snapshot);
+      const standard = resolveStandardForSnap(snapshot);
       const beforeAudit = auditDdrPcb(snapshot, { standard, profileOverrides });
       console.log('--- 优化前核查 ---');
       printAuditSummary(beforeAudit);
 
-      const plan = planDdrTuning(snapshot, { standard, profileOverrides });
+      const plan = planDdrTuning(snapshot, { standard, profileOverrides, targetNets });
       console.log(
         `调优方案已生成: 目标网络 ${plan.summary.totalNetsTargeted} 条 (完全对齐 ${plan.summary.fullyTunedNets}, 部分 ${plan.summary.partiallyTunedNets}, 受阻 ${plan.summary.blockedNets}), 替换直线 ${plan.summary.totalTracksReplaced} 段, 新增蛇形线段 ${plan.summary.totalSegmentsAdded} 段, 新增总长 ${plan.summary.totalAddedLengthMil} mil`,
       );

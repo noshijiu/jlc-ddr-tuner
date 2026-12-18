@@ -18,6 +18,8 @@ import { solveSerpentineForTrack } from './serpentine.js';
 export interface TuningPlanOptions extends AuditOptions {
   /** Target safety margin buffer (fraction of skew limit, e.g. 0.55 means aim within 45% of limit) */
   safetyMarginFraction?: number;
+  /** Optional whitelist of net names to tune (if provided & non-empty, all other nets are left untouched) */
+  targetNets?: string[];
 }
 
 /**
@@ -39,6 +41,8 @@ export function planDdrTuning(
 
   const obstacleMap = new LayerObstacleMap(snapshot);
   const usedTrackIds = new Set<string>();
+  const allowedNetSet =
+    options.targetNets && options.targetNets.length > 0 ? new Set(options.targetNets) : undefined;
   const analysisByNet = new Map(netAnalyses.map((n) => [n.classification.net, n]));
 
   // Track live projected delay as we plan actions across stages
@@ -235,6 +239,7 @@ export function planDdrTuning(
     reason: NetTuningAction['reason'],
     allowedTrackIds?: Set<string>,
   ): NetTuningAction | null => {
+    if (allowedNetSet && !allowedNetSet.has(net)) return null;
     const curDelay = projectedDelayByNet.get(net);
     if (curDelay === undefined) return null;
     const reqDelay = Number((targetDelayPs - curDelay).toFixed(2));

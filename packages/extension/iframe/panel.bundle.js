@@ -1,6 +1,7 @@
 "use strict";
 (() => {
   // ../core/dist/types.js
+  var MIL_TO_MM = 0.0254;
   var MM_TO_MIL = 1 / 0.0254;
   var C0_MIL_PER_PS = 11.802852677165355;
 
@@ -129,6 +130,99 @@
         chamferRatio: 0.3,
         preferredEndMarginMil: 18
       }
+    },
+    "LPDDR4-3200": {
+      id: "LPDDR4-3200",
+      name: "LPDDR4-3200 (1600 MHz CK, 3200 MT/s \xB7 Dual-Channel)",
+      dataRateMtps: 3200,
+      clockFreqMhz: 1600,
+      bitPeriodPs: 312.5,
+      defaultTopology: "point-to-point",
+      singleEndedImpedanceOhm: 50,
+      diffImpedanceOhm: 100,
+      impedanceTolerancePct: 10,
+      maxDiffIntraPairSkewPs: 3,
+      maxIntraByteSkewPs: 8,
+      maxAddrCmdToClkSkewPs: 15,
+      flyByClkMinusDqsWindowPs: [-40, 150],
+      maxTBranchArmSkewPs: 5,
+      maxFlyByTapStubMil: 80,
+      crosstalkMinSpacingRatio: 3.5,
+      crosstalkMaxParallelRunMil: 250,
+      minViaStubResonanceGhz: 10,
+      requireVttTerminationForFlyBy: false,
+      vttResistorRangeOhm: [40, 60],
+      maxVttDistanceFromLastDramMil: 300,
+      tuning: {
+        minClearanceMil: 4,
+        meanderPitchMultiplier: 3.2,
+        maxAmplitudeMil: 75,
+        minAmplitudeMil: 10,
+        chamferRatio: 0.3,
+        preferredEndMarginMil: 16
+      }
+    },
+    "LPDDR4X-4266": {
+      id: "LPDDR4X-4266",
+      name: "LPDDR4X-4266 (2133 MHz CK, 4266 MT/s \xB7 RK3588 / i.MX8MP)",
+      dataRateMtps: 4266,
+      clockFreqMhz: 2133.3,
+      bitPeriodPs: 234.4,
+      defaultTopology: "point-to-point",
+      singleEndedImpedanceOhm: 50,
+      diffImpedanceOhm: 100,
+      impedanceTolerancePct: 8,
+      maxDiffIntraPairSkewPs: 2,
+      maxIntraByteSkewPs: 5,
+      maxAddrCmdToClkSkewPs: 10,
+      flyByClkMinusDqsWindowPs: [-30, 120],
+      maxTBranchArmSkewPs: 4,
+      maxFlyByTapStubMil: 60,
+      crosstalkMinSpacingRatio: 4,
+      crosstalkMaxParallelRunMil: 200,
+      minViaStubResonanceGhz: 12,
+      requireVttTerminationForFlyBy: false,
+      vttResistorRangeOhm: [40, 60],
+      maxVttDistanceFromLastDramMil: 250,
+      tuning: {
+        minClearanceMil: 3.5,
+        meanderPitchMultiplier: 3.5,
+        maxAmplitudeMil: 65,
+        minAmplitudeMil: 9,
+        chamferRatio: 0.32,
+        preferredEndMarginMil: 14
+      }
+    },
+    "DDR5-4800": {
+      id: "DDR5-4800",
+      name: "DDR5-4800 (2400 MHz CK, 4800 MT/s \xB7 Dual Sub-Channel On-Die ODT)",
+      dataRateMtps: 4800,
+      clockFreqMhz: 2400,
+      bitPeriodPs: 208.3,
+      defaultTopology: "fly-by",
+      singleEndedImpedanceOhm: 40,
+      diffImpedanceOhm: 80,
+      impedanceTolerancePct: 8,
+      maxDiffIntraPairSkewPs: 2,
+      maxIntraByteSkewPs: 5,
+      maxAddrCmdToClkSkewPs: 12,
+      flyByClkMinusDqsWindowPs: [-30, 140],
+      maxTBranchArmSkewPs: 4,
+      maxFlyByTapStubMil: 60,
+      crosstalkMinSpacingRatio: 4,
+      crosstalkMaxParallelRunMil: 180,
+      minViaStubResonanceGhz: 14,
+      requireVttTerminationForFlyBy: false,
+      vttResistorRangeOhm: [34, 48],
+      maxVttDistanceFromLastDramMil: 250,
+      tuning: {
+        minClearanceMil: 3.5,
+        meanderPitchMultiplier: 3.5,
+        maxAmplitudeMil: 60,
+        minAmplitudeMil: 9,
+        chamferRatio: 0.32,
+        preferredEndMarginMil: 14
+      }
     }
   };
   function getDdrRuleProfile(standard = "DDR3-1600", overrides) {
@@ -145,6 +239,143 @@
         ...base.tuning,
         ...overrides.tuning ?? {}
       }
+    };
+  }
+
+  // ../core/dist/rules/packageDelayParser.js
+  function convertToPs(value, unitHint) {
+    const u = (unitHint ?? "").trim().toLowerCase();
+    if (u === "ns")
+      return value * 1e3;
+    if (u === "mm")
+      return value * 6.2;
+    if (u === "mil")
+      return value * 0.1575;
+    if (u === "um" || u === "\xB5m")
+      return value * 62e-4;
+    return value;
+  }
+  function parseNumWithUnit(raw, fallbackUnit) {
+    const m = raw.trim().match(/^(-?\d+(?:\.\d+)?)\s*(ps|ns|mm|mil|um|µm)?$/i);
+    if (!m)
+      return null;
+    const val = Number(m[1]);
+    if (!Number.isFinite(val))
+      return null;
+    return Number(convertToPs(val, m[2] ?? fallbackUnit).toFixed(3));
+  }
+  function parsePackageDelayTable(rawText, options) {
+    const trimmed = rawText.trim();
+    const warnings = [];
+    const delaysPs = {};
+    const defaultDes = options?.defaultDesignator?.trim();
+    if (!trimmed) {
+      return { delaysPs, entriesCount: 0, detectedFormat: "text", warnings: ["Empty input"] };
+    }
+    if (trimmed.startsWith("{")) {
+      const parsed = JSON.parse(trimmed);
+      for (const [k, v] of Object.entries(parsed)) {
+        const key = k.trim();
+        if (!key)
+          continue;
+        if (typeof v === "number" && Number.isFinite(v)) {
+          delaysPs[key] = Number(v.toFixed(3));
+        } else if (typeof v === "string") {
+          const ps = parseNumWithUnit(v);
+          if (ps !== null)
+            delaysPs[key] = ps;
+        }
+      }
+      return {
+        delaysPs,
+        entriesCount: Object.keys(delaysPs).length,
+        detectedFormat: "json",
+        warnings
+      };
+    }
+    const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0 && !l.startsWith("#") && !l.startsWith("//"));
+    if (lines.length === 0) {
+      return { delaysPs, entriesCount: 0, detectedFormat: "text", warnings: ["No data lines found"] };
+    }
+    const headerIdx = lines.findIndex((l) => /min\s*trace\s*delay/i.test(l) || /pin\s*number/i.test(l));
+    if (headerIdx >= 0 && lines[headerIdx].includes(",")) {
+      const cols = lines[headerIdx].split(",").map((c) => c.trim().toLowerCase());
+      const pinNumIdx = cols.findIndex((c) => c === "pin number" || c === "pin" || c === "ball");
+      const sigIdx = cols.findIndex((c) => c === "signal name" || c === "net" || c === "net name");
+      const pinNameIdx = cols.findIndex((c) => c === "pin name");
+      const minIdx = cols.findIndex((c) => c.includes("min trace delay") || c.includes("min delay"));
+      const maxIdx = cols.findIndex((c) => c.includes("max trace delay") || c.includes("max delay"));
+      const singleIdx = cols.findIndex((c) => c.includes("delay"));
+      const unitHint = cols[minIdx >= 0 ? minIdx : singleIdx]?.match(/\((ps|ns|mm|mil|um)\)/i)?.[1];
+      for (let i = headerIdx + 1; i < lines.length; i++) {
+        const parts = lines[i].split(",").map((s) => s.trim());
+        if (parts.length < 2)
+          continue;
+        let ps = null;
+        if (minIdx >= 0 && maxIdx >= 0 && parts[minIdx] && parts[maxIdx]) {
+          const a = parseNumWithUnit(parts[minIdx], unitHint);
+          const b = parseNumWithUnit(parts[maxIdx], unitHint);
+          if (a !== null && b !== null)
+            ps = Number(((a + b) / 2).toFixed(3));
+        } else if (singleIdx >= 0 && parts[singleIdx]) {
+          ps = parseNumWithUnit(parts[singleIdx], unitHint);
+        }
+        if (ps === null)
+          continue;
+        if (pinNumIdx >= 0 && parts[pinNumIdx] && defaultDes) {
+          delaysPs[`${defaultDes}.${parts[pinNumIdx]}`] = ps;
+        } else if (pinNumIdx >= 0 && parts[pinNumIdx] && parts[pinNumIdx].includes(".")) {
+          delaysPs[parts[pinNumIdx]] = ps;
+        }
+        for (const idx of [sigIdx, pinNameIdx]) {
+          if (idx >= 0 && parts[idx] && parts[idx] !== "NC" && parts[idx] !== "-") {
+            delaysPs[parts[idx]] = ps;
+          }
+        }
+      }
+      return {
+        delaysPs,
+        entriesCount: Object.keys(delaysPs).length,
+        detectedFormat: "vivado-csv",
+        warnings
+      };
+    }
+    const isCsv = lines.some((l) => l.includes(",") || l.includes("	"));
+    let colUnitHint;
+    let startRow = 0;
+    if (/(?:net|pin|ball|designator|signal|delay|length|ps|ns|mm)/i.test(lines[0]) && !/\d/.test(lines[0].split(/[,\t\s]+/).pop() ?? "")) {
+      const unitMatch = lines[0].match(/\((ps|ns|mm|mil|um)\)|\b(ps|ns|mm|mil|um)\b/i);
+      colUnitHint = unitMatch?.[1] ?? unitMatch?.[2];
+      startRow = 1;
+    }
+    for (let i = startRow; i < lines.length; i++) {
+      const parts = isCsv ? lines[i].split(/[,\t]+/).map((s) => s.trim()).filter(Boolean) : lines[i].split(/\s+/).map((s) => s.trim()).filter(Boolean);
+      if (parts.length < 2)
+        continue;
+      if (parts.length >= 3) {
+        const ps2 = parseNumWithUnit(parts[2], colUnitHint);
+        if (ps2 !== null) {
+          const key2 = `${parts[0]}.${parts[1]}`;
+          delaysPs[key2] = ps2;
+          continue;
+        }
+      }
+      const ps = parseNumWithUnit(parts[parts.length - 1], colUnitHint);
+      if (ps === null) {
+        warnings.push(`Line ${i + 1} skipped: could not parse delay "${parts[parts.length - 1]}"`);
+        continue;
+      }
+      let key = parts[0];
+      if (defaultDes && /^[A-Z]{1,2}\d{1,2}$/i.test(key) && !key.includes(".")) {
+        key = `${defaultDes}.${key}`;
+      }
+      delaysPs[key] = ps;
+    }
+    return {
+      delaysPs,
+      entriesCount: Object.keys(delaysPs).length,
+      detectedFormat: isCsv ? "csv" : "text",
+      warnings
     };
   }
 
@@ -510,6 +741,185 @@
     return lengthMil * model.propagationDelayPsPerMil;
   }
 
+  // ../core/dist/physics/jlcStackups.js
+  var JLC_STACKUP_PRESETS = {
+    "JLC04161H-7628": {
+      id: "JLC04161H-7628",
+      name: "\u5609\u7ACB\u521B 4 \u5C42 7628 \u7ECF\u6D4E\u963B\u6297\u53E0\u5C42 (1.6mm)",
+      layers: 4,
+      thicknessMm: 1.6,
+      minTraceSpaceMil: 3.5,
+      minViaHolePadMm: "0.15 / 0.30 mm",
+      note: "\u6027\u4EF7\u6BD4\u6700\u9AD8\uFF0C7628 \u4ECB\u8D28\u8F83\u539A\uFF080.21mm\uFF09\uFF0C\u9002\u5408 DDR3-1333/1600 \u975E\u6781\u7AEF\u9AD8\u5BC6 BGA \u677F\u3002",
+      signalLayers: [
+        {
+          layerName: "Top / Bottom (L1, L4)",
+          structure: "microstrip",
+          referenceLayers: "L2 GND / L3 PWR",
+          h1Mil: 8.28,
+          copperMil: 1.378,
+          er: 4.6
+        }
+      ]
+    },
+    "JLC04161H-3313": {
+      id: "JLC04161H-3313",
+      name: "\u5609\u7ACB\u521B 4 \u5C42 3313 \u8584\u4ECB\u8D28\u963B\u6297\u53E0\u5C42 (1.6mm)",
+      layers: 4,
+      thicknessMm: 1.6,
+      minTraceSpaceMil: 3.5,
+      minViaHolePadMm: "0.15 / 0.30 mm",
+      note: "\u5916\u5C42\u4ECB\u8D28\u4EC5 0.10mm\uFF0C50\u03A9 \u7EBF\u5BBD\u7EA6 5.5~6.0mil\uFF0C\u5927\u5E45\u8282\u7701 BGA \u6247\u51FA\u4E0E\u7ED5\u7EBF\u7A7A\u95F4\uFF01",
+      signalLayers: [
+        {
+          layerName: "Top / Bottom (L1, L4)",
+          structure: "microstrip",
+          referenceLayers: "L2 GND / L3 PWR",
+          h1Mil: 3.92,
+          copperMil: 1.378,
+          er: 4.05
+        }
+      ]
+    },
+    "JLC06161H-3313": {
+      id: "JLC06161H-3313",
+      name: "\u5609\u7ACB\u521B 6 \u5C42 3313 \u9AD8\u901F DDR4/LPDDR4X \u9996\u9009\u53E0\u5C42 (1.6mm)",
+      layers: 6,
+      thicknessMm: 1.6,
+      minTraceSpaceMil: 3.5,
+      minViaHolePadMm: "0.15 / 0.28 mm",
+      note: "\u63A8\u8350 SIG-GND-SIG-SIG-GND-SIG \u7ED3\u6784\uFF0CL1/L6 \u5FAE\u5E26\u7EBF + L3/L4 \u5E26\u72B6\u7EBF\u53CC\u9AD8\u901F\u901A\u9053\uFF0CDDR4/LPDDR4X \u4E3B\u529B\u65B9\u6848\u3002",
+      signalLayers: [
+        {
+          layerName: "Top / Bottom (L1, L6)",
+          structure: "microstrip",
+          referenceLayers: "L2 GND / L5 GND",
+          h1Mil: 3.92,
+          copperMil: 1.378,
+          er: 4.05
+        },
+        {
+          layerName: "Inner Sig (L3, L4)",
+          structure: "stripline",
+          referenceLayers: "L2 GND + L5 GND",
+          h1Mil: 3.92,
+          h2Mil: 15.75,
+          copperMil: 0.689,
+          er: 4.05
+        }
+      ]
+    },
+    "JLC08161H-3313": {
+      id: "JLC08161H-3313",
+      name: "\u5609\u7ACB\u521B 8 \u5C42 3313 \u9AD8\u5BC6 SoM \u53E0\u5C42 (1.6mm)",
+      layers: 8,
+      thicknessMm: 1.6,
+      minTraceSpaceMil: 3.5,
+      minViaHolePadMm: "0.15 / 0.28 mm",
+      note: "\u9002\u5408 Zynq / RK3588 / i.MX8MP / DDR5 \u6838\u5FC3\u677F\uFF0C\u5185\u5C42\u5168\u5C4F\u853D\u5E26\u72B6\u7EBF\u4E32\u6270\u6781\u4F4E\u3001\u53C2\u8003\u5E73\u9762\u65E0\u8DE8\u5206\u5272\u3002",
+      signalLayers: [
+        {
+          layerName: "Top / Bottom (L1, L8)",
+          structure: "microstrip",
+          referenceLayers: "L2 GND / L7 GND",
+          h1Mil: 3.92,
+          copperMil: 1.378,
+          er: 4.05
+        },
+        {
+          layerName: "Inner Sig (L3, L6)",
+          structure: "stripline",
+          referenceLayers: "L2 GND + L4/L5 PWR/GND",
+          h1Mil: 3.92,
+          h2Mil: 7.87,
+          copperMil: 0.689,
+          er: 4.05
+        }
+      ]
+    }
+  };
+  function evalLayerZ0(layer, widthMil) {
+    if (layer.structure === "microstrip") {
+      return calcMicrostrip(widthMil, layer.h1Mil, layer.copperMil, layer.er);
+    }
+    return calcStripline(widthMil, layer.h1Mil, layer.h2Mil ?? layer.h1Mil * 2, layer.copperMil, layer.er);
+  }
+  function solveWidthForSingleEnded(layer, targetZ0Ohm) {
+    let lo = 2.5;
+    let hi = 32;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      const { z0Ohm } = evalLayerZ0(layer, mid);
+      if (z0Ohm > targetZ0Ohm)
+        lo = mid;
+      else
+        hi = mid;
+    }
+    const widthMil = Number(((lo + hi) / 2).toFixed(2));
+    const finalEval = evalLayerZ0(layer, widthMil);
+    return {
+      widthMil,
+      actualZ0Ohm: finalEval.z0Ohm,
+      delayPsPerMil: finalEval.delayPsPerMil
+    };
+  }
+  function solveWidthForDifferential(layer, targetZdiffOhm, spacingMil) {
+    const bTotal = layer.structure === "stripline" ? layer.h1Mil + (layer.h2Mil ?? layer.h1Mil * 2) + layer.copperMil : void 0;
+    let lo = 2.5;
+    let hi = 24;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      const { z0Ohm } = evalLayerZ0(layer, mid);
+      const zDiff = calcDifferentialImpedance(z0Ohm, spacingMil, layer.structure, layer.h1Mil, bTotal);
+      if (zDiff > targetZdiffOhm)
+        lo = mid;
+      else
+        hi = mid;
+    }
+    const widthMil = Number(((lo + hi) / 2).toFixed(2));
+    const finalEval = evalLayerZ0(layer, widthMil);
+    const actualZdiffOhm = calcDifferentialImpedance(finalEval.z0Ohm, spacingMil, layer.structure, layer.h1Mil, bTotal);
+    return {
+      widthMil,
+      spacingMil: Number(spacingMil.toFixed(2)),
+      actualZdiffOhm,
+      delayPsPerMil: finalEval.delayPsPerMil
+    };
+  }
+  function solveJlcImpedanceWidth(stackupId, targetZ0Ohm = 50, targetZdiffOhm = 100, preferredDiffSpacingMil = 5) {
+    const stackup = JLC_STACKUP_PRESETS[stackupId];
+    if (!stackup) {
+      throw new Error(`Unknown JLCPCB stackup ID: ${stackupId}`);
+    }
+    const spacing = Math.max(stackup.minTraceSpaceMil, preferredDiffSpacingMil);
+    const recommendations = stackup.signalLayers.map((layer) => {
+      const se = solveWidthForSingleEnded(layer, targetZ0Ohm);
+      const diff = solveWidthForDifferential(layer, targetZdiffOhm, spacing);
+      return {
+        layerName: layer.layerName,
+        structure: layer.structure,
+        referenceLayers: layer.referenceLayers,
+        singleEnded: {
+          targetZ0Ohm,
+          widthMil: se.widthMil,
+          widthMm: Number((se.widthMil * MIL_TO_MM).toFixed(3)),
+          actualZ0Ohm: se.actualZ0Ohm,
+          delayPsPerMil: se.delayPsPerMil
+        },
+        differential: {
+          targetZdiffOhm,
+          widthMil: diff.widthMil,
+          widthMm: Number((diff.widthMil * MIL_TO_MM).toFixed(3)),
+          spacingMil: diff.spacingMil,
+          spacingMm: Number((diff.spacingMil * MIL_TO_MM).toFixed(3)),
+          actualZdiffOhm: diff.actualZdiffOhm,
+          delayPsPerMil: diff.delayPsPerMil
+        }
+      };
+    });
+    return { stackup, recommendations };
+  }
+
   // ../core/dist/topology/extractor.js
   var SNAP_TOLERANCE_MIL = 2;
   function classifyDdrNet(rawNet) {
@@ -526,11 +936,25 @@
     if (/^(GND|AGND|DGND|PGND|VSS|VDD|VDDQ|VTT|VPP|VCC|3V3|5V|1V2|1V35|1V5|1V8|2V5|NC|N\/C)$/i.test(upper) || /(^|_)(GND|VSS|VDD|VDDQ|VPP|VCC|VTT|VRN|VRP|ZQ\d*|ZQPAD|PRESENCE)(_|$)/i.test(upper) || /^(IO_L\d+|SD\d+_|ETH_|USB_|SAI\d*_|ECSPI\d*_|UART\d*_|SPI\d*_|QSPI_|HR_|HDMI\d*_|PCIE_|RGMII_|FPDI_|JTAG_|FLASH_|I2C\d*_|PS_CLK|PS_MIO|NET-\(|UNCONNECTED-)/i.test(upper)) {
       return { net, groupKind: "OTHER", isDdr: false };
     }
-    if (/_T$/i.test(upper) && !/(?:DQS\d*|CLK\d*|CK\d*)_T$/i.test(upper)) {
+    if (/_T$/i.test(upper) && !/(?:DQS\d*|CLK\d*|CK\d*)(?:[_-][AB01])?_T$/i.test(upper)) {
       return { net, groupKind: "OTHER", isDdr: false };
     }
     const hasExplicitDdrPrefix = sheetHasDdrContext || /(^|_)(DDR[2345]?|LPDDR[345]?X?|DRAM\d*|SDRAM|MEM)(_|\b)/i.test(upper);
-    const stripped = upper.replace(/^(?:PS_)?(LPDDR[345]?X?|DDR[2345]?|DRAM\d*|SDRAM|MEM)[_-]?/i, "").replace(/^S(?=DQS\d*)/i, "").replace(/^SD(?=CLK\d*|CK\d*|BA\d|CKE\d*|WE)/i, "");
+    let stripped = upper.replace(/^(?:PS_)?(LPDDR[345]?X?|DDR[2345]?|DRAM\d*|SDRAM|MEM)[_-]?/i, "").replace(/^S(?=DQS\d*)/i, "").replace(/^SD(?=CLK\d*|CK\d*|BA\d|CKE\d*|WE)/i, "");
+    let channel;
+    const chPrefix = stripped.match(/^(?:CH|CHANNEL)[_-]?([AB01])[_-](.+)$/i);
+    if (chPrefix) {
+      channel = chPrefix[1].toUpperCase();
+      stripped = chPrefix[2];
+    } else {
+      const chMid = stripped.match(/^(.+?)[_-]([AB])([_-][PNTCB]|\+|-|#)?$/i);
+      if (chMid && hasExplicitDdrPrefix && /^(?:DQ\d*|DQS\d*|DMI\d*|DM\d*|CA\d+|CK\d*|CLK\d*|CS\d*|CKE\d*)$/i.test(chMid[1])) {
+        channel = chMid[2].toUpperCase();
+        stripped = `${chMid[1]}${chMid[3] ?? ""}`;
+      }
+    }
+    const chTag = channel ? `_CH${channel}` : "";
+    const channelLaneOffset = channel === "B" || channel === "1" ? 2 : 0;
     const parseDiffPolarity = (s) => {
       if (/(?:_P|\+|_T|_DP)$/i.test(s)) {
         return { polarity: "P", base: s.replace(/(?:_P|\+|_T|_DP)$/i, "") };
@@ -557,17 +981,19 @@
       }
       const { polarity } = parseDiffPolarity(stripped);
       const resolvedPol = polarity ?? "P";
+      const effectiveLane = lane < 2 && channelLaneOffset > 0 ? lane + channelLaneOffset : lane;
       return {
         net,
         groupKind: "DQS",
-        byteLane: lane,
+        channel,
+        byteLane: effectiveLane,
         diffPolarity: resolvedPol,
-        diffPairName: `DDR_DQS${lane}`,
+        diffPairName: `DDR${chTag}_DQS${lane}`,
         isDdr: true
       };
     }
     if (/^(?:CK_?E|CKE)(\d*)$/i.test(stripped) && (hasExplicitDdrPrefix || /^CKE\d*$/i.test(stripped))) {
-      return { net, groupKind: "CTRL", isDdr: true };
+      return { net, groupKind: "CTRL", channel, isDdr: true };
     }
     const clkMatch = stripped.match(/^(?:CLK|CK)(\d*)(_?[PNTCB]|\+|-|#)?$/i);
     if (clkMatch && (hasExplicitDdrPrefix || /^CK\d*(_?[PNTC]|\+|-|#)$/i.test(stripped))) {
@@ -577,9 +1003,10 @@
       return {
         net,
         groupKind: "CLK",
+        channel,
         bitIndex: parseInt(idx, 10),
         diffPolarity: resolvedPol,
-        diffPairName: `DDR_CLK${idx}`,
+        diffPairName: `DDR${chTag}_CLK${idx}`,
         isDdr: true
       };
     }
@@ -589,6 +1016,7 @@
       return {
         net,
         groupKind: "DQ",
+        channel,
         bitIndex: 64 + bit,
         byteLane: 8,
         isDdr: true
@@ -598,44 +1026,50 @@
     if (dqMatch) {
       const bit = parseInt(dqMatch[1], 10);
       if (bit >= 0 && bit <= 71) {
+        const baseLane = Math.floor(bit / 8);
+        const effectiveLane = baseLane < 2 && channelLaneOffset > 0 ? baseLane + channelLaneOffset : baseLane;
         return {
           net,
           groupKind: "DQ",
+          channel,
           bitIndex: bit,
-          byteLane: Math.floor(bit / 8),
+          byteLane: effectiveLane,
           isDdr: true
         };
       }
     }
-    const dmMatch = stripped.match(/^(?:([LU])?DM|DQM|DBI)(\d*)(?:_?[NB]|#)?$/i);
-    if (dmMatch && (hasExplicitDdrPrefix || /^(?:[LU]?DM|DQM|DBI)\d*/i.test(stripped))) {
+    const dmMatch = stripped.match(/^(?:([LU])?DM|DMI|DQM|DBI)(\d*)(?:_?[NB]|#)?$/i);
+    if (dmMatch && (hasExplicitDdrPrefix || /^(?:[LU]?DM|DMI|DQM|DBI)\d*/i.test(stripped))) {
       const lu = dmMatch[1]?.toUpperCase();
       const numStr = dmMatch[2];
       const lane = numStr ? parseInt(numStr, 10) : lu === "U" ? 1 : 0;
+      const effectiveLane = lane < 2 && channelLaneOffset > 0 ? lane + channelLaneOffset : lane;
       return {
         net,
         groupKind: "DM",
-        byteLane: lane,
+        channel,
+        byteLane: effectiveLane,
         isDdr: true
       };
     }
-    const addrMatch = stripped.match(/^(?:A|ADDR|BA|BG)(\d{1,2})$/i);
-    if (addrMatch && (hasExplicitDdrPrefix || /^(?:BA|BG)\d$/i.test(stripped))) {
+    const addrMatch = stripped.match(/^(?:A|ADDR|BA|BG|CA)(\d{1,2})$/i);
+    if (addrMatch && (hasExplicitDdrPrefix || /^(?:BA|BG)\d$/i.test(stripped) || /^CA\d{1,2}$/i.test(stripped) && hasExplicitDdrPrefix)) {
       const bit = parseInt(addrMatch[1], 10);
       return {
         net,
         groupKind: "ADDR",
+        channel,
         bitIndex: bit,
         isDdr: true
       };
     }
     const cmdMatch = /^(?:N_?)?(RAS|CAS|WE|ACT|PAR|PARITY|ALERT)(?:_?[NB]|#)?$/i.test(stripped);
     if (cmdMatch && (hasExplicitDdrPrefix || /^(?:N_?)?(RAS|CAS|ACT|PARITY)/i.test(stripped))) {
-      return { net, groupKind: "CMD", isDdr: true };
+      return { net, groupKind: "CMD", channel, isDdr: true };
     }
     const ctrlMatch = /^(?:N_?)?(CS|CKE|ODT|RST|RESET)(\d*)(?:_?[NB]|#)?$/i.test(stripped);
     if (ctrlMatch && (hasExplicitDdrPrefix || /^(?:CKE|ODT)/i.test(stripped))) {
-      return { net, groupKind: "CTRL", isDdr: true };
+      return { net, groupKind: "CTRL", channel, isDdr: true };
     }
     return { net, groupKind: "OTHER", isDdr: false };
   }
@@ -1254,6 +1688,50 @@
       netAnalyses,
       detectedTopology
     };
+  }
+  function detectRecommendedDdrStandard(snapshot) {
+    const allNames = [snapshot.projectName ?? "", snapshot.boardName ?? ""];
+    for (const c of snapshot.components) {
+      if (c.name)
+        allNames.push(c.name);
+      if (c.value)
+        allNames.push(c.value);
+    }
+    const netSet = /* @__PURE__ */ new Set();
+    for (const t of snapshot.tracks)
+      if (t.net)
+        netSet.add(t.net);
+    for (const p of snapshot.pads)
+      if (p.net)
+        netSet.add(p.net);
+    const nets = [...netSet];
+    const corpus = [...allNames, ...nets].join(" ").toUpperCase();
+    if (/DDR5|MT60B|H5CG|K3KL/i.test(corpus) || nets.some((n) => /CA1[0-3]\b/i.test(n))) {
+      return { standard: "DDR5-4800", confidence: "high", reason: "\u68C0\u6D4B\u5230 DDR5 \u9897\u7C92/\u7F51\u7EDC\u6807\u8BC6\uFF08DDR5 / CA10..13\uFF09" };
+    }
+    if (/LPDDR4X|MT53E|K4UBE|H9HCNNN/i.test(corpus)) {
+      return { standard: "LPDDR4X-4266", confidence: "high", reason: "\u68C0\u6D4B\u5230 LPDDR4X \u9897\u7C92\u6216\u7F51\u7EDC\u547D\u540D\u6807\u8BC6" };
+    }
+    if (/LPDDR4|MT53D|MT53B|K4F6E|K4F8E/i.test(corpus) || nets.some((n) => /(?:^|_|\/)DMI\d/i.test(n)) && nets.some((n) => /(?:^|_|\/)CA[0-5]\b/i.test(n))) {
+      return { standard: "LPDDR4-3200", confidence: "high", reason: "\u68C0\u6D4B\u5230 LPDDR4 \u4E13\u5C5E\u4FE1\u53F7\uFF08DMI + CA0..5\uFF09" };
+    }
+    if (/DDR4|MT40A|K4A[48]G|H5AN/i.test(corpus) || nets.some((n) => /(?:^|_|\/)(?:BG\d|ACT_?N|PARITY)\b/i.test(n))) {
+      const is3200 = /3200|RDIMM/i.test(corpus);
+      return {
+        standard: is3200 ? "DDR4-3200" : "DDR4-2400",
+        confidence: "high",
+        reason: "\u68C0\u6D4B\u5230 DDR4 \u4E13\u5C5E\u4FE1\u53F7\uFF08BG / ACT_N / PARITY\uFF09\u6216 DDR4 \u578B\u53F7"
+      };
+    }
+    if (/DDR3L?|MT41[JK]|K4B[24]G|H5TC|IS43TR/i.test(corpus) || nets.some((n) => /(?:RAS|CAS|BA2)/i.test(n))) {
+      const is1333 = /1333|T-?BRANCH/i.test(corpus);
+      return {
+        standard: is1333 ? "DDR3-1333" : "DDR3-1600",
+        confidence: "medium",
+        reason: "\u68C0\u6D4B\u5230 DDR3/DDR3L \u4FE1\u53F7\u7279\u5F81\uFF08RAS/CAS/BA\uFF09\u6216\u9897\u7C92\u578B\u53F7"
+      };
+    }
+    return { standard: "DDR3-1600", confidence: "low", reason: "\u672A\u68C0\u6D4B\u5230\u660E\u786E\u4EE3\u9645\u540E\u7F00\uFF0C\u9ED8\u8BA4\u56DE\u9000 DDR3-1600" };
   }
 
   // ../core/dist/audit/timing.js
@@ -2454,6 +2932,7 @@
     const { layerPhysics, netAnalyses } = extractDdrTopologies(snapshot);
     const obstacleMap = new LayerObstacleMap(snapshot);
     const usedTrackIds = /* @__PURE__ */ new Set();
+    const allowedNetSet = options.targetNets && options.targetNets.length > 0 ? new Set(options.targetNets) : void 0;
     const analysisByNet = new Map(netAnalyses.map((n) => [n.classification.net, n]));
     const projectedDelayByNet = /* @__PURE__ */ new Map();
     for (const na of netAnalyses) {
@@ -2615,6 +3094,8 @@
       });
     };
     const tuneSingleNet = (net, targetDelayPs, reason, allowedTrackIds) => {
+      if (allowedNetSet && !allowedNetSet.has(net))
+        return null;
       const curDelay = projectedDelayByNet.get(net);
       if (curDelay === void 0)
         return null;
@@ -3330,6 +3811,207 @@ function showPcb(mode, btn) {
 </html>`;
   }
 
+  // ../core/dist/report/ecoChecklist.js
+  function generateEcoChecklist(audit, plan) {
+    const items = [];
+    let seq = 1;
+    const nextId = (p) => `ECO-${p}-${String(seq++).padStart(2, "0")}`;
+    const psPerMilByLayer = new Map(audit.layerPhysics.map((m) => [m.layerId, m.propagationDelayPsPerMil]));
+    const analysisByNet = new Map(audit.netAnalyses.map((n) => [n.classification.net, n]));
+    const planActionByNet = new Map((plan?.actions ?? []).map((a) => [a.net, a]));
+    for (const v of audit.referencePlaneViolations) {
+      items.push({
+        id: nextId("P0"),
+        priority: "P0",
+        category: "reference-plane",
+        net: v.net,
+        layer: v.signalLayer,
+        location: v.crossingPoint,
+        title: `[\u8DE8\u5206\u5272] ${v.net} \u5728 L${v.signalLayer} \u8DE8\u8D8A\u53C2\u8003\u5C42 L${v.referenceLayer} \u7A7A\u6D1E (${v.uncoveredLengthMil.toFixed(0)} mil)`,
+        action: `\u5B9A\u4F4D\u81F3 (${v.crossingPoint.x.toFixed(0)}, ${v.crossingPoint.y.toFixed(0)}) mil\uFF1A\u8865\u9F50 L${v.referenceLayer} \u53C2\u8003\u94DC\u76AE\uFF0C\u6216\u5C06 ${v.net} \u7ED5\u907F\u5206\u5272\u69FD / \u79FB\u81F3\u5177\u5907\u5B8C\u6574 GND \u5E73\u9762\u7684\u5C42\u3002`,
+        autoFixable: false
+      });
+    }
+    for (const tf of audit.terminationFindings) {
+      if (tf.issue === "impedance-mismatch")
+        continue;
+      const isP0 = tf.severity === "fail";
+      items.push({
+        id: nextId(isP0 ? "P0" : "P2"),
+        priority: isP0 ? "P0" : "P2",
+        category: "termination",
+        net: tf.net,
+        location: tf.location,
+        title: `[\u7AEF\u63A5/\u8FC7\u5B54] ${tf.net}: ${tf.issue} (${tf.measuredValue} ${tf.unit}, \u8981\u6C42 ${tf.expectedRange})`,
+        action: tf.recommendation,
+        autoFixable: false
+      });
+    }
+    if (audit.summary.nativeDrcViolationCount > 0) {
+      items.push({
+        id: nextId("P0"),
+        priority: "P0",
+        category: "drc",
+        title: `[\u539F\u751F DRC] \u5B58\u5728 ${audit.summary.nativeDrcViolationCount} \u9879\u5609\u7ACB\u521BEDA\u539F\u751F DRC \u8FDD\u89C4`,
+        action: "\u5148\u8FD0\u884C\u300C\u6821\u51C6\u591A\u5C42 DRC \u89C4\u5219\u300D\uFF08\u6392\u9664 2 \u5C42\u677F\u9ED8\u8BA4\u89C4\u5219\u8BEF\u62A5\uFF09\uFF0C\u82E5\u4ECD\u6709\u771F\u5B9E\u77ED\u8DEF/\u95F4\u8DDD\u8FDD\u89C4\uFF0C\u8BF7\u5728\u5609\u7ACB\u521BEDA DRC \u9762\u677F\u9010\u9879\u6E05\u96F6\u540E\u518D\u6253\u677F\u3002",
+        autoFixable: false
+      });
+    }
+    for (const dp of audit.diffPairAudits) {
+      if (dp.status === "pass")
+        continue;
+      const shorterNet = dp.positiveDelayPs < dp.negativeDelayPs ? dp.positiveNet : dp.negativeNet;
+      const na = analysisByNet.get(shorterNet);
+      const psPerMil = (na ? psPerMilByLayer.get(na.dominantLayer) : void 0) ?? 0.165;
+      const deltaPs = Number(dp.intraPairSkewPs.toFixed(2));
+      const deltaMil = Number((deltaPs / psPerMil).toFixed(1));
+      const planned = planActionByNet.get(shorterNet);
+      const autoFixable = Boolean(planned && planned.status === "planned");
+      items.push({
+        id: nextId("P1"),
+        priority: "P1",
+        category: "timing",
+        net: shorterNet,
+        layer: na?.dominantLayer,
+        deltaPs,
+        deltaMil,
+        title: `[\u5DEE\u5206\u5BF9\u5185\u504F\u659C] ${dp.pairName}: \u5F53\u524D ${deltaPs} ps\uFF08\u4E0A\u9650 ${dp.maxAllowedSkewPs} ps\uFF09`,
+        action: autoFixable ? `\u53EF\u4E00\u952E\u81EA\u52A8\u5199\u56DE\uFF1A\u5BF9\u8F83\u77ED\u7EBF ${shorterNet} \u81EA\u52A8\u63D2\u5165 45\xB0 \u5012\u89D2\u86C7\u5F62\u8865\u507F +${deltaMil} mil (+${deltaPs} ps)\u3002` : `\u5728 ${shorterNet}\uFF08L${na?.dominantLayer ?? 1}\uFF09\u9760\u8FD1\u4E0D\u5BF9\u79F0\u62D0\u89D2\u5904\u624B\u5DE5\u8865\u7ED5 +${deltaMil} mil (+${deltaPs} ps)\uFF0C\u5C06\u5BF9\u5185\u504F\u659C\u538B\u81F3 \u2264 ${dp.maxAllowedSkewPs} ps\u3002`,
+        autoFixable
+      });
+    }
+    for (const lane of audit.byteLaneAudits) {
+      for (const m of lane.memberNets) {
+        if (m.status === "pass")
+          continue;
+        const na = analysisByNet.get(m.net);
+        const psPerMil = (na ? psPerMilByLayer.get(na.dominantLayer) : void 0) ?? 0.165;
+        const deltaPs = Number((-m.deltaToDqsPs).toFixed(2));
+        const deltaMil = Number((Math.abs(deltaPs) / psPerMil).toFixed(1));
+        const planned = planActionByNet.get(m.net);
+        const autoFixable = Boolean(planned && planned.status === "planned");
+        items.push({
+          id: nextId("P1"),
+          priority: "P1",
+          category: "timing",
+          net: m.net,
+          layer: na?.dominantLayer,
+          deltaPs,
+          deltaMil: deltaPs >= 0 ? deltaMil : -deltaMil,
+          title: `[Byte${lane.byteLane} \u504F\u659C] ${m.net} \u76F8\u5BF9 DQS \u504F\u5DEE ${m.deltaToDqsPs > 0 ? "+" : ""}${m.deltaToDqsPs} ps\uFF08\u9650 \xB1${lane.maxAllowedSkewPs} ps\uFF09`,
+          action: deltaPs > 0 ? autoFixable ? `\u53EF\u4E00\u952E\u81EA\u52A8\u5199\u56DE\uFF1A\u5728 ${m.net} \u4E0A\u81EA\u52A8\u8865\u7ED5 +${deltaMil} mil (+${deltaPs} ps)\u3002` : `\u5728 ${m.net}\uFF08L${na?.dominantLayer ?? 1}\uFF09\u817E\u51FA \u2265 3W \u901A\u9053\u540E\u8865\u7ED5 +${deltaMil} mil (+${deltaPs} ps)\u3002` : `${m.net} \u6BD4 DQS \u957F ${Math.abs(deltaPs)} ps\uFF1A\u53EF\u7F29\u77ED ${m.net} \u7EA6 ${deltaMil} mil\uFF0C\u6216\u5C06\u540C\u7EC4 DQS \u5DEE\u5206\u5BF9\u540C\u6B65\u62C9\u957F\u3002`,
+          autoFixable
+        });
+      }
+    }
+    if (audit.addrCmdAudit) {
+      for (const m of audit.addrCmdAudit.members) {
+        if (m.status === "pass")
+          continue;
+        const na = analysisByNet.get(m.net);
+        const psPerMil = (na ? psPerMilByLayer.get(na.dominantLayer) : void 0) ?? 0.165;
+        const deltaPs = Number((-m.deltaToClkPs).toFixed(2));
+        const deltaMil = Number((Math.abs(deltaPs) / psPerMil).toFixed(1));
+        const planned = planActionByNet.get(m.net);
+        const autoFixable = Boolean(planned && planned.status === "planned");
+        items.push({
+          id: nextId("P1"),
+          priority: "P1",
+          category: "timing",
+          net: m.net,
+          layer: na?.dominantLayer,
+          deltaPs,
+          deltaMil: deltaPs >= 0 ? deltaMil : -deltaMil,
+          title: `[ADDR/CMD \u504F\u659C] ${m.net} \u76F8\u5BF9 CLK \u504F\u5DEE ${m.deltaToClkPs > 0 ? "+" : ""}${m.deltaToClkPs} ps\uFF08\u9650 \xB1${audit.addrCmdAudit.maxAllowedSkewPs} ps\uFF09`,
+          action: deltaPs > 0 ? autoFixable ? `\u53EF\u4E00\u952E\u81EA\u52A8\u5199\u56DE\uFF1A\u5728 ${m.net} \u4E0A\u81EA\u52A8\u8865\u7ED5 +${deltaMil} mil (+${deltaPs} ps)\u3002` : `\u5728 ${m.net}\uFF08L${na?.dominantLayer ?? 1}\uFF09\u8865\u7ED5 +${deltaMil} mil (+${deltaPs} ps)\u3002` : `${m.net} \u6BD4 CLK \u957F ${Math.abs(deltaPs)} ps\uFF1A\u53EF\u7F29\u77ED ${m.net} \u7EA6 ${deltaMil} mil\uFF0C\u6216\u5C06 CLK \u5DEE\u5206\u5BF9\u540C\u6B65\u62C9\u957F\u3002`,
+          autoFixable
+        });
+      }
+    }
+    for (const x of audit.crosstalkViolations.slice(0, 12)) {
+      items.push({
+        id: nextId("P2"),
+        priority: "P2",
+        category: "crosstalk",
+        net: x.netA,
+        layer: x.layer,
+        location: x.location,
+        title: `[3W \u4E32\u6270] ${x.netA} \u2194 ${x.netB} (L${x.layer}) \u95F4\u8DDD\u4EC5 ${x.edgeToEdgeSpacingMil.toFixed(1)} mil (${x.spacingRatioW.toFixed(1)}W)\uFF0C\u5E76\u884C ${x.parallelLengthMil.toFixed(0)} mil`,
+        action: `\u5B9A\u4F4D\u81F3 (${x.location.x.toFixed(0)}, ${x.location.y.toFixed(0)}) mil\uFF1A\u5C06\u4E24\u6761\u7EBF\u62C9\u5F00\u81F3 \u2265 ${x.requiredSpacingMil.toFixed(1)} mil\uFF0C\u6216\u7F29\u77ED\u5E76\u884C\u6BB5\u3002`,
+        autoFixable: false
+      });
+    }
+    for (const tf of audit.terminationFindings.filter((f) => f.issue === "impedance-mismatch").slice(0, 8)) {
+      items.push({
+        id: nextId("P2"),
+        priority: "P2",
+        category: "impedance",
+        net: tf.net,
+        title: `[\u963B\u6297\u504F\u5DEE] ${tf.net} \u4F30\u7B97\u963B\u6297 ${tf.measuredValue} \u03A9\uFF08\u76EE\u6807 ${tf.expectedRange} \u03A9\uFF09`,
+        action: tf.recommendation,
+        autoFixable: false
+      });
+    }
+    const p0BlockingCount = items.filter((i) => i.priority === "P0").length;
+    const p1TimingCount = items.filter((i) => i.priority === "P1").length;
+    const p2OptimizationCount = items.filter((i) => i.priority === "P2").length;
+    const autoFixableCount = items.filter((i) => i.autoFixable).length;
+    return {
+      projectName: audit.projectName,
+      standard: audit.standard,
+      score: audit.score,
+      generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      summary: {
+        p0BlockingCount,
+        p1TimingCount,
+        p2OptimizationCount,
+        autoFixableCount,
+        manualRequiredCount: items.length - autoFixableCount
+      },
+      items
+    };
+  }
+  function formatEcoChecklistMarkdown(eco) {
+    const lines = [
+      `# DDR \u5E03\u7EBF\u5DE5\u7A0B\u6574\u6539\u6E05\u5355 (ECO) \u2014 ${eco.projectName}`,
+      "",
+      `- **\u76EE\u6807\u534F\u8BAE**: \`${eco.standard}\` | **\u5F53\u524D\u8BC4\u5206**: \`${eco.score}/100\``,
+      `- **\u95EE\u9898\u5206\u5E03**: P0 \u963B\u65AD \`${eco.summary.p0BlockingCount}\` \u9879 \xB7 P1 \u65F6\u5E8F \`${eco.summary.p1TimingCount}\` \u9879 \xB7 P2 \u4F18\u5316 \`${eco.summary.p2OptimizationCount}\` \u9879\uFF08\u5176\u4E2D \`${eco.summary.autoFixableCount}\` \u9879\u53EF\u4E00\u952E\u81EA\u52A8\u5199\u56DE\uFF09`,
+      ""
+    ];
+    if (eco.items.length === 0) {
+      lines.push("\u2705 \u5F53\u524D\u65E0\u5F85\u6574\u6539\u9879\uFF0C\u6240\u6709 DDR \u65F6\u5E8F\u3001\u4E32\u6270\u3001\u8DE8\u5206\u5272\u4E0E\u7AEF\u63A5\u5747\u5DF2\u8FBE\u6807\uFF01");
+      return lines.join("\n");
+    }
+    lines.push("| \u7F16\u53F7 | \u7EA7\u522B | \u7F51\u7EDC | \u5C42 | \u5750\u6807 (mil) | \u8865\u507F\u91CF | \u6574\u6539\u63AA\u65BD | \u81EA\u52A8\u5199\u56DE |");
+    lines.push("| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |");
+    for (const it of eco.items) {
+      const loc = it.location ? `(${it.location.x.toFixed(0)}, ${it.location.y.toFixed(0)})` : "-";
+      const delta = it.deltaMil !== void 0 && it.deltaPs !== void 0 ? `${it.deltaMil >= 0 ? "+" : ""}${it.deltaMil} mil (${it.deltaPs >= 0 ? "+" : ""}${it.deltaPs} ps)` : "-";
+      lines.push(`| ${it.id} | **${it.priority}** | ${it.net ?? "-"} | ${it.layer ? `L${it.layer}` : "-"} | ${loc} | ${delta} | ${it.action.replace(/\|/g, "/")} | ${it.autoFixable ? "\u2705 \u652F\u6301" : "\u624B\u5DE5"} |`);
+    }
+    return lines.join("\n");
+  }
+  function formatEcoChecklistCsv(eco) {
+    const esc2 = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+    const header = ["ECO_ID", "Priority", "Category", "Net", "Layer", "X_mil", "Y_mil", "Delta_ps", "Delta_mil", "AutoFixable", "Title", "Action"];
+    const rows = eco.items.map((it) => [
+      it.id,
+      it.priority,
+      it.category,
+      it.net ?? "",
+      it.layer ?? "",
+      it.location ? it.location.x.toFixed(1) : "",
+      it.location ? it.location.y.toFixed(1) : "",
+      it.deltaPs ?? "",
+      it.deltaMil ?? "",
+      it.autoFixable ? "YES" : "NO",
+      it.title,
+      it.action
+    ].map(esc2).join(","));
+    return [header.join(","), ...rows].join("\n");
+  }
+
   // src/panelApp.ts
   var MM_TO_MIL2 = 1 / 0.0254;
   function polygonToPoints(polyObj) {
@@ -3577,7 +4259,11 @@ function showPcb(mode, btn) {
       keepouts
     };
   }
-  var state = {};
+  var state = {
+    activeStandard: "DDR3-1600",
+    selectedNets: /* @__PURE__ */ new Set(),
+    packageDelaysPs: {}
+  };
   function el(id) {
     return document.getElementById(id);
   }
@@ -3586,8 +4272,138 @@ function showPcb(mode, btn) {
     bar.textContent = msg;
     bar.className = `status status-${kind}`;
   }
-  function getSelectedStandard() {
-    return el("stdSelect").value;
+  function resolveStandard(snap) {
+    const val = el("stdSelect").value;
+    if (val === "AUTO") {
+      if (snap) {
+        const det = detectRecommendedDdrStandard(snap);
+        return { standard: det.standard, autoNote: `\u81EA\u52A8\u8BC6\u522B\u4E3A ${det.standard}\uFF08${det.reason}\uFF09` };
+      }
+      return { standard: state.activeStandard };
+    }
+    return { standard: val };
+  }
+  function applyPackageDelaysToSnapshot(snap) {
+    if (Object.keys(state.packageDelaysPs).length === 0) return snap;
+    return {
+      ...snap,
+      packageDelaysPs: { ...snap.packageDelaysPs ?? {}, ...state.packageDelaysPs }
+    };
+  }
+  function getNetGroupLabel(kind, byteLane, channel) {
+    const ch = channel ? `CH${channel} ` : "";
+    if (kind === "DQ" || kind === "DM" || kind === "DQS") {
+      return `${ch}Byte${byteLane ?? 0}${kind === "DQS" ? " (DQS)" : ""}`;
+    }
+    if (kind === "CLK") return `${ch}CLK`;
+    if (kind === "ADDR" || kind === "CMD" || kind === "CTRL") return `${ch}ADDR/CMD`;
+    return `${ch}${kind}`;
+  }
+  async function highlightNetOnCanvas(net) {
+    try {
+      await eda.pcb_Net.unhighlightAllNets();
+      await eda.pcb_Net.highlightNet(net);
+      setStatus(`\u5DF2\u5728\u753B\u5E03\u9AD8\u4EAE\u7F51\u7EDC: ${net}`, "ok");
+    } catch (e) {
+      setStatus(`\u9AD8\u4EAE\u5931\u8D25: ${String(e)}`, "err");
+    }
+  }
+  function renderNetTable() {
+    const report = state.afterAudit ?? state.beforeAudit;
+    const tbody = el("netTableBody");
+    const chipsEl = el("groupQuickChips");
+    if (!report) {
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:18px;">\u8BF7\u5148\u70B9\u51FB\u300C1. \u626B\u63CF\u6838\u67E5\u300D\u8BFB\u53D6\u7F51\u7EDC\u957F\u5EA6\u4E0E\u65F6\u5E8F\u660E\u7EC6</td></tr>`;
+      chipsEl.innerHTML = "";
+      return;
+    }
+    const skewByNet = /* @__PURE__ */ new Map();
+    for (const dp of report.diffPairAudits) {
+      skewByNet.set(dp.positiveNet, { skewPs: dp.intraPairSkewPs, status: dp.status });
+      skewByNet.set(dp.negativeNet, { skewPs: dp.intraPairSkewPs, status: dp.status });
+    }
+    for (const lane of report.byteLaneAudits) {
+      for (const m of lane.memberNets) {
+        skewByNet.set(m.net, { skewPs: m.deltaToDqsPs, status: m.status });
+      }
+    }
+    if (report.addrCmdAudit) {
+      for (const m of report.addrCmdAudit.members) {
+        skewByNet.set(m.net, { skewPs: m.deltaToClkPs, status: m.status });
+      }
+    }
+    const planByNet = new Map((state.plan?.actions ?? []).map((a) => [a.net, a]));
+    const groupBuckets = /* @__PURE__ */ new Map();
+    const rowsHtml = report.netAnalyses.map((na) => {
+      const net = na.classification.net;
+      const grp = getNetGroupLabel(na.classification.groupKind, na.classification.byteLane, na.classification.channel);
+      const bucketKey = na.classification.groupKind === "CLK" || na.classification.groupKind === "DQS" ? "Diff Pairs" : na.classification.byteLane !== void 0 ? `Byte${na.classification.byteLane}` : "ADDR/CMD";
+      const arr = groupBuckets.get(bucketKey) ?? [];
+      arr.push(net);
+      groupBuckets.set(bucketKey, arr);
+      const sk = skewByNet.get(net);
+      const act = planByNet.get(net);
+      const addedMil = act ? act.replacements.reduce((s, r) => s + r.addedLengthMil, 0) : 0;
+      const planText = act && addedMil > 0 ? `+${addedMil.toFixed(0)} mil` : act?.status === "blocked" ? "\u53D7\u963B" : "-";
+      const st = sk?.status ?? "pass";
+      const checked = state.selectedNets.has(net) ? "checked" : "";
+      return `
+        <tr>
+          <td><input type="checkbox" class="net-chk" data-net="${net}" ${checked} /></td>
+          <td><span class="clickable-net" data-hl-net="${net}">${net}</span></td>
+          <td>${grp}</td>
+          <td class="num">${na.totalRoutedLengthMil.toFixed(1)}</td>
+          <td class="num">${na.flightTimePs.toFixed(2)}</td>
+          <td class="num">${na.packageDelayPs > 0 ? na.packageDelayPs.toFixed(1) : "-"}</td>
+          <td class="num">${sk ? (sk.skewPs > 0 ? "+" : "") + sk.skewPs.toFixed(2) : "-"}</td>
+          <td class="num" style="color:${addedMil > 0 ? "#4ade80" : "#94a3b8"}">${planText}</td>
+          <td><span class="tag tag-${st}">${st.toUpperCase()}</span></td>
+        </tr>`;
+    }).join("");
+    tbody.innerHTML = rowsHtml || `<tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:16px;">\u672A\u68C0\u6D4B\u5230 DDR \u7F51\u7EDC</td></tr>`;
+    chipsEl.innerHTML = [...groupBuckets.entries()].map(
+      ([g, nets]) => `<button class="mini-btn" data-sel-group="${g}" title="\u4EC5\u52FE\u9009 ${g} (${nets.length}\u6761)">\u4EC5\u9009 ${g} (${nets.length})</button>`
+    ).join("");
+    chipsEl.querySelectorAll("[data-sel-group]").forEach((btn) => {
+      btn.onclick = () => {
+        const g = btn.dataset.selGroup;
+        const nets = groupBuckets.get(g) ?? [];
+        state.selectedNets = new Set(nets);
+        replanForSelection();
+        setStatus(`\u5DF2\u9009\u4E2D\u5206\u7EC4\u300C${g}\u300D\uFF08${nets.length} \u6761\u7F51\u7EDC\uFF09\uFF0C\u70B9\u51FB\u300C2. \u5199\u56DE\u6240\u9009\u7ED5\u7EBF\u300D\u4EC5\u8C03\u4F18\u8BE5\u7EC4\u3002`, "info");
+      };
+    });
+    tbody.querySelectorAll(".net-chk").forEach((chk) => {
+      chk.onchange = () => {
+        const net = chk.dataset.net;
+        if (chk.checked) state.selectedNets.add(net);
+        else state.selectedNets.delete(net);
+      };
+    });
+    tbody.querySelectorAll("[data-hl-net]").forEach((node) => {
+      node.onclick = () => void highlightNetOnCanvas(node.dataset.hlNet);
+    });
+  }
+  function replanForSelection() {
+    if (!state.beforeSnapshot || !state.beforeAudit) return;
+    const targetNets = [...state.selectedNets];
+    if (targetNets.length === 0) {
+      state.plan = void 0;
+      state.comparison = void 0;
+      state.eco = generateEcoChecklist(state.afterAudit ?? state.beforeAudit);
+      renderResults();
+      return;
+    }
+    const plan = planDdrTuning(state.beforeSnapshot, {
+      standard: state.activeStandard,
+      targetNets
+    });
+    const simSnap = applyTuningPlanToSnapshot(state.beforeSnapshot, plan);
+    const simAudit = auditDdrPcb(simSnap, { standard: state.activeStandard });
+    state.plan = plan;
+    state.comparison = compareAuditReports(state.beforeAudit, simAudit);
+    state.eco = generateEcoChecklist(state.afterAudit ?? state.beforeAudit, plan);
+    renderResults();
   }
   function renderResults() {
     const report = state.afterAudit ?? state.beforeAudit;
@@ -3596,36 +4412,28 @@ function showPcb(mode, btn) {
     el("kpiByteSkew").textContent = `${report.summary.worstIntraByteSkewPs} ps`;
     el("kpiDiffSkew").textContent = `${report.summary.worstDiffSkewPs} ps`;
     el("kpiSplitXtalk").textContent = `${report.summary.referencePlaneViolationCount} / ${report.summary.crosstalkViolationCount}`;
+    const eco = state.eco ?? generateEcoChecklist(report, state.plan);
     const listEl = el("findingsList");
-    if (report.findings.length === 0) {
+    if (eco.items.length === 0) {
       listEl.innerHTML = `<div class="empty-ok">\u2713 \u6240\u6709 DDR \u65F6\u5E8F\u3001\u4E32\u6270\u3001\u8DE8\u5206\u5272\u4E0E\u7AEF\u63A5\u6838\u67E5\u5168\u90E8\u901A\u8FC7\uFF01</div>`;
     } else {
-      listEl.innerHTML = report.findings.map(
-        (f, i) => `
-      <div class="finding-card sev-${f.severity}">
-        <div class="finding-head">
-          <span class="tag tag-${f.severity}">${f.severity.toUpperCase()}</span>
-          <strong>${f.title}</strong>
+      listEl.innerHTML = eco.items.map(
+        (it) => `
+      <div class="card ${it.priority.toLowerCase()}">
+        <div class="card-head">
+          <span class="tag tag-${it.priority.toLowerCase()}">${it.priority}</span>
+          ${it.autoFixable ? `<span class="tag tag-auto">\u53EF\u4E00\u952E\u5199\u56DE</span>` : ""}
+          <strong>${it.title}</strong>
         </div>
-        <div class="finding-detail">${f.detail}</div>
-        <div class="finding-rec">${f.recommendation}</div>
-        <div class="finding-actions">
-          ${f.net ? `<button class="mini-btn" data-hl-net="${f.net}">\u9AD8\u4EAE\u7F51\u7EDC ${f.net}</button>` : ""}
-          ${f.location ? `<button class="mini-btn" data-nav-x="${f.location.x}" data-nav-y="${f.location.y}">\u5B9A\u4F4D\u5750\u6807 (${f.location.x.toFixed(0)}, ${f.location.y.toFixed(0)})</button>` : ""}
+        <div class="card-rec">${it.action}</div>
+        <div class="card-actions">
+          ${it.net ? `<button class="mini-btn" data-hl-net="${it.net}">\u9AD8\u4EAE ${it.net}</button>` : ""}
+          ${it.location ? `<button class="mini-btn" data-nav-x="${it.location.x}" data-nav-y="${it.location.y}">\u5B9A\u4F4D (${it.location.x.toFixed(0)}, ${it.location.y.toFixed(0)})</button>` : ""}
         </div>
       </div>`
       ).join("");
       listEl.querySelectorAll("[data-hl-net]").forEach((btn) => {
-        btn.onclick = async () => {
-          const net = btn.dataset.hlNet;
-          try {
-            await eda.pcb_Net.unhighlightAllNets();
-            await eda.pcb_Net.highlightNet(net);
-            setStatus(`\u5DF2\u5728\u753B\u5E03\u9AD8\u4EAE\u7F51\u7EDC: ${net}`, "ok");
-          } catch (e) {
-            setStatus(`\u9AD8\u4EAE\u5931\u8D25: ${String(e)}`, "err");
-          }
-        };
+        btn.onclick = () => void highlightNetOnCanvas(btn.dataset.hlNet);
       });
       listEl.querySelectorAll("[data-nav-x]").forEach((btn) => {
         btn.onclick = async () => {
@@ -3643,37 +4451,46 @@ function showPcb(mode, btn) {
     const planEl = el("planSummary");
     if (state.plan) {
       const p = state.plan;
-      const cmpText = state.comparison ? `\u8BC4\u5206 ${state.beforeAudit.score} \u2192 ${state.afterAudit.score} (${state.comparison.scoreDelta >= 0 ? "+" : ""}${state.comparison.scoreDelta}) | \u5B57\u8282\u7EC4\u504F\u659C ${state.beforeAudit.summary.worstIntraByteSkewPs} \u2192 ${state.afterAudit.summary.worstIntraByteSkewPs} ps` : "";
+      const afterRef = state.afterAudit ?? state.comparison?.after;
+      const cmpText = state.comparison && afterRef ? `\u9884\u8BA1/\u5B9E\u6D4B\u63D0\u5347\uFF1A\u8BC4\u5206 ${state.beforeAudit.score} \u2192 ${afterRef.score} (${state.comparison.scoreDelta >= 0 ? "+" : ""}${state.comparison.scoreDelta}) | \u5B57\u8282\u7EC4 ${state.beforeAudit.summary.worstIntraByteSkewPs} \u2192 ${afterRef.summary.worstIntraByteSkewPs} ps | \u5DEE\u5206 ${state.beforeAudit.summary.worstDiffSkewPs} \u2192 ${afterRef.summary.worstDiffSkewPs} ps` : "";
       planEl.innerHTML = `
       <div class="plan-box">
-        <div><strong>\u8C03\u4F18\u8BA1\u5212\uFF1A</strong>\u76EE\u6807 ${p.summary.totalNetsTargeted} \u6761\u7F51\u7EDC\uFF08\u5B8C\u5168\u5BF9\u9F50 ${p.summary.fullyTunedNets}\uFF09\uFF0C\u66FF\u6362 ${p.summary.totalTracksReplaced} \u6BB5\uFF0C\u65B0\u589E ${p.summary.totalSegmentsAdded} \u6BB5 45\xB0 \u86C7\u5F62\u8D70\u7EBF\uFF08+${p.summary.totalAddedLengthMil} mil\uFF09</div>
-        <div style="margin-top:4px;color:#4ade80">${cmpText}</div>
+        <div><strong>\u7ED5\u7EBF\u65B9\u6848\u9884\u89C8\uFF08\u5DF2\u52FE\u9009 ${state.selectedNets.size} \u6761\u7F51\u7EDC\uFF09\uFF1A</strong>\u5C06\u8C03\u4F18 ${p.summary.totalNetsTargeted} \u6761\uFF08\u5B8C\u5168\u5BF9\u9F50 ${p.summary.fullyTunedNets}\uFF09\uFF0C\u66FF\u6362 ${p.summary.totalTracksReplaced} \u6BB5\uFF0C\u65B0\u589E ${p.summary.totalSegmentsAdded} \u6BB5 45\xB0 \u86C7\u5F62\u7EBF\uFF08+${p.summary.totalAddedLengthMil} mil\uFF09</div>
+        <div style="margin-top:3px;color:#4ade80">${cmpText}</div>
       </div>`;
     } else {
       planEl.innerHTML = "";
     }
+    renderNetTable();
   }
   async function handleScan() {
     setStatus("\u6B63\u5728\u63D0\u53D6\u5F53\u524D PCB \u53E0\u5C42\u3001\u8D70\u7EBF\u3001\u8FC7\u5B54\u3001\u710A\u76D8\u4E0E\u53C2\u8003\u5E73\u9762...", "info");
     try {
-      const snap = await extractCurrentPcbSnapshot();
-      const std = getSelectedStandard();
+      const rawSnap = await extractCurrentPcbSnapshot();
+      const snap = applyPackageDelaysToSnapshot(rawSnap);
+      const { standard: std, autoNote } = resolveStandard(snap);
       const audit = auditDdrPcb(snap, { standard: std });
+      const allNets = new Set(audit.netAnalyses.map((n) => n.classification.net));
       const plan = planDdrTuning(snap, { standard: std });
       const simSnap = applyTuningPlanToSnapshot(snap, plan);
       const simAudit = auditDdrPcb(simSnap, { standard: std });
       const cmp = compareAuditReports(audit, simAudit);
+      const eco = generateEcoChecklist(audit, plan);
       state = {
+        ...state,
         beforeSnapshot: snap,
         afterSnapshot: void 0,
         beforeAudit: audit,
         afterAudit: void 0,
         plan,
-        comparison: cmp
+        comparison: cmp,
+        eco,
+        activeStandard: std,
+        selectedNets: allNets
       };
       renderResults();
       setStatus(
-        `\u626B\u63CF\u5B8C\u6210\uFF1A\u8BC6\u522B ${audit.summary.totalDdrNets} \u6761 DDR \u7F51\u7EDC (${audit.detectedTopology.toUpperCase()})\uFF0C\u7EFC\u5408\u8BC4\u5206 ${audit.score}/100\uFF0C\u53EF\u81EA\u52A8\u8C03\u4F18 ${plan.summary.totalNetsTargeted} \u6761\u7F51\u7EDC`,
+        `\u626B\u63CF\u5B8C\u6210\uFF1A${autoNote ? `${autoNote}\uFF1B` : ""}\u8BC6\u522B ${audit.summary.totalDdrNets} \u6761 DDR \u7F51\u7EDC (${audit.detectedTopology.toUpperCase()})\uFF0C\u8BC4\u5206 ${audit.score}/100\uFF0CECO \u5F85\u529E P0=${eco.summary.p0BlockingCount} / P1=${eco.summary.p1TimingCount}`,
         "ok"
       );
     } catch (err) {
@@ -3824,11 +4641,12 @@ function showPcb(mode, btn) {
           });
         }
       }
-      const afterSnap = await extractCurrentPcbSnapshot();
-      const afterAudit = auditDdrPcb(afterSnap, { standard: getSelectedStandard() });
+      const afterSnap = applyPackageDelaysToSnapshot(await extractCurrentPcbSnapshot());
+      const afterAudit = auditDdrPcb(afterSnap, { standard: state.activeStandard });
       state.afterSnapshot = afterSnap;
       state.afterAudit = afterAudit;
       state.comparison = compareAuditReports(state.beforeAudit, afterAudit);
+      state.eco = generateEcoChecklist(afterAudit);
       renderResults();
       setStatus(
         `\u2713 \u5199\u56DE\u6210\u529F\uFF01\u8BC4\u5206 ${state.beforeAudit.score} \u2192 ${afterAudit.score}\uFF0C\u5B57\u8282\u7EC4\u6700\u5927\u504F\u659C ${state.beforeAudit.summary.worstIntraByteSkewPs} \u2192 ${afterAudit.summary.worstIntraByteSkewPs} ps`,
@@ -3927,11 +4745,176 @@ function showPcb(mode, btn) {
       setStatus(`\u89C4\u5219\u6821\u51C6\u5931\u8D25: ${err instanceof Error ? err.message : String(err)}`, "err");
     }
   }
+  function handleExportEcoCsv() {
+    const report = state.afterAudit ?? state.beforeAudit;
+    if (!report) {
+      setStatus("\u8BF7\u5148\u6267\u884C\u626B\u63CF\u540E\u518D\u5BFC\u51FA ECO\u3002", "err");
+      return;
+    }
+    const eco = state.eco ?? generateEcoChecklist(report, state.plan);
+    const csv = "\uFEFF" + formatEcoChecklistCsv(eco);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${report.projectName}-ddr-eco.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatus(`\u2713 \u5DF2\u5BFC\u51FA ${eco.items.length} \u6761 ECO \u6574\u6539\u6E05\u5355 (.csv)`, "ok");
+  }
+  async function handleCopyEcoMd() {
+    const report = state.afterAudit ?? state.beforeAudit;
+    if (!report) {
+      setStatus("\u8BF7\u5148\u6267\u884C\u626B\u63CF\u540E\u518D\u590D\u5236 ECO\u3002", "err");
+      return;
+    }
+    const eco = state.eco ?? generateEcoChecklist(report, state.plan);
+    const md = formatEcoChecklistMarkdown(eco);
+    try {
+      await navigator.clipboard.writeText(md);
+      setStatus(`\u2713 \u5DF2\u590D\u5236 ${eco.items.length} \u6761 Markdown ECO \u6E05\u5355\u5230\u526A\u8D34\u677F`, "ok");
+    } catch {
+      setStatus("\u526A\u8D34\u677F\u53D7\u9650\uFF0C\u5DF2\u6539\u4E3A\u5BFC\u51FA Markdown \u6587\u4EF6", "info");
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${report.projectName}-ddr-eco.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  }
+  function renderImpedanceCalc() {
+    const stackupId = el("impStackupSelect").value;
+    const targetZ0 = Number(el("impTargetZ0").value) || 50;
+    const targetZdiff = Number(el("impTargetZdiff").value) || 100;
+    const spacing = Number(el("impSpacing").value) || 5;
+    const sol = solveJlcImpedanceWidth(stackupId, targetZ0, targetZdiff, spacing);
+    const rows = sol.recommendations.map(
+      (r) => `
+      <tr>
+        <td><strong>${r.layerName}</strong><br/><span style="color:#94a3b8;font-size:10px">${r.structure} \xB7 \u53C2\u8003 ${r.referenceLayers}</span></td>
+        <td class="num"><strong>${r.singleEnded.widthMil} mil</strong><br/><span style="color:#94a3b8;font-size:10px">${r.singleEnded.widthMm} mm (${r.singleEnded.actualZ0Ohm}\u03A9)</span></td>
+        <td class="num"><strong>${r.differential.widthMil} / ${r.differential.spacingMil} mil</strong><br/><span style="color:#94a3b8;font-size:10px">${r.differential.widthMm}/${r.differential.spacingMm} mm (${r.differential.actualZdiffOhm}\u03A9)</span></td>
+        <td class="num">${r.singleEnded.delayPsPerMil.toFixed(4)}<br/><span style="color:#94a3b8;font-size:10px">ps/mil</span></td>
+      </tr>`
+    ).join("");
+    el("impResultBox").innerHTML = `
+    <div class="plan-box" style="margin-bottom:8px;">
+      <div><strong>${sol.stackup.name}</strong></div>
+      <div style="color:#94a3b8;font-size:11px;margin-top:2px;">\u6700\u5C0F\u7EBF\u5BBD/\u8DDD ${sol.stackup.minTraceSpaceMil} mil \xB7 \u6700\u5C0F\u8FC7\u5B54 ${sol.stackup.minViaHolePadMm}</div>
+      <div style="color:#cbd5e1;font-size:11px;margin-top:3px;">${sol.stackup.note}</div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>\u4FE1\u53F7\u5C42</th><th class="num">\u5355\u7AEF ${targetZ0}\u03A9 \u7EBF\u5BBD</th><th class="num">\u5DEE\u5206 ${targetZdiff}\u03A9 (W/S)</th><th class="num">\u4F20\u64AD\u5EF6\u65F6</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  }
+  function wireTabs() {
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${target}`));
+      };
+    });
+  }
   window.addEventListener("DOMContentLoaded", () => {
+    wireTabs();
+    renderImpedanceCalc();
     el("btnScan").onclick = () => void handleScan();
-    el("btnApply").onclick = () => void handleApply();
+    el("btnApply").onclick = () => {
+      replanForSelection();
+      void handleApply();
+    };
     el("btnUndo").onclick = () => void handleUndo();
     el("btnExport").onclick = () => handleExportHtml();
     el("btnCalibrateDrc").onclick = () => void handleCalibrateDrc();
+    el("btnExportEcoCsv").onclick = () => handleExportEcoCsv();
+    el("btnCopyEcoMd").onclick = () => void handleCopyEcoMd();
+    el("btnSelAll").onclick = () => {
+      const rep = state.afterAudit ?? state.beforeAudit;
+      if (!rep) return;
+      state.selectedNets = new Set(rep.netAnalyses.map((n) => n.classification.net));
+      replanForSelection();
+    };
+    el("btnSelNone").onclick = () => {
+      state.selectedNets.clear();
+      replanForSelection();
+    };
+    el("btnSelFail").onclick = () => {
+      const rep = state.afterAudit ?? state.beforeAudit;
+      if (!rep) return;
+      const fails = /* @__PURE__ */ new Set();
+      for (const dp of rep.diffPairAudits) {
+        if (dp.status !== "pass") {
+          fails.add(dp.positiveNet);
+          fails.add(dp.negativeNet);
+        }
+      }
+      for (const lane of rep.byteLaneAudits) {
+        for (const m of lane.memberNets) if (m.status !== "pass") fails.add(m.net);
+      }
+      if (rep.addrCmdAudit) {
+        for (const m of rep.addrCmdAudit.members) if (m.status !== "pass") fails.add(m.net);
+      }
+      state.selectedNets = fails;
+      replanForSelection();
+      setStatus(`\u5DF2\u81EA\u52A8\u52FE\u9009 ${fails.size} \u6761\u8D85\u9650/\u9884\u8B66\u7F51\u7EDC\u3002`, "info");
+    };
+    el("btnReplanSel").onclick = () => {
+      replanForSelection();
+      setStatus(`\u5DF2\u6309\u5F53\u524D\u52FE\u9009\u7684 ${state.selectedNets.size} \u6761\u7F51\u7EDC\u5237\u65B0\u86C7\u5F62\u7ED5\u7EBF\u9884\u89C8\u3002`, "ok");
+    };
+    el("chkMaster").onchange = (ev) => {
+      const checked = ev.target.checked;
+      const rep = state.afterAudit ?? state.beforeAudit;
+      if (!rep) return;
+      state.selectedNets = checked ? new Set(rep.netAnalyses.map((n) => n.classification.net)) : /* @__PURE__ */ new Set();
+      replanForSelection();
+    };
+    el("pkgFileInput").onchange = async (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      el("pkgTextInput").value = await file.text();
+    };
+    el("btnApplyPkg").onclick = () => {
+      const text = el("pkgTextInput").value;
+      const defaultDes = el("pkgDefaultDes").value.trim() || void 0;
+      try {
+        const res = parsePackageDelayTable(text, { defaultDesignator: defaultDes });
+        state.packageDelaysPs = res.delaysPs;
+        el("pkgBadge").textContent = `\u5DF2\u52A0\u8F7D ${res.entriesCount} \u6761\u5F15\u811A\u5EF6\u65F6 (${res.detectedFormat})`;
+        el("pkgBadge").style.color = "#4ade80";
+        setStatus(`\u2713 \u5DF2\u89E3\u6790 ${res.entriesCount} \u6761\u5C01\u88C5 Pin Delay (${res.detectedFormat})\uFF0C\u6B63\u5728\u91CD\u7B97\u98DE\u884C\u65F6\u95F4...`, "ok");
+        if (state.beforeSnapshot) void handleScan();
+      } catch (e) {
+        setStatus(`\u5C01\u88C5\u5EF6\u65F6\u89E3\u6790\u5931\u8D25: ${String(e)}`, "err");
+      }
+    };
+    el("btnClearPkg").onclick = () => {
+      state.packageDelaysPs = {};
+      el("pkgTextInput").value = "";
+      el("pkgBadge").textContent = "\u5F53\u524D\u672A\u52A0\u8F7D\u5C01\u88C5\u5EF6\u65F6";
+      el("pkgBadge").style.color = "#94a3b8";
+      setStatus("\u5DF2\u6E05\u7A7A\u5C01\u88C5\u5EF6\u65F6\u8986\u5199\u3002", "info");
+      if (state.beforeSnapshot) void handleScan();
+    };
+    el("btnCalcImp").onclick = () => renderImpedanceCalc();
+    el("impStackupSelect").onchange = () => renderImpedanceCalc();
+    el("btnImpPreset50").onclick = () => {
+      el("impTargetZ0").value = "50";
+      el("impTargetZdiff").value = "100";
+      renderImpedanceCalc();
+    };
+    el("btnImpPreset40").onclick = () => {
+      el("impTargetZ0").value = "40";
+      el("impTargetZdiff").value = "80";
+      renderImpedanceCalc();
+    };
   });
 })();

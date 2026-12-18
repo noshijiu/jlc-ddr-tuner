@@ -3,12 +3,20 @@ import {
   applyTuningPlanToSnapshot,
   auditDdrPcb,
   compareAuditReports,
+  detectRecommendedDdrStandard,
+  formatEcoChecklistCsv,
+  formatEcoChecklistMarkdown,
+  generateEcoChecklist,
   generateHtmlReport,
+  parsePackageDelayTable,
   planDdrTuning,
+  solveJlcImpedanceWidth,
   type AuditComparison,
   type DdrAuditReport,
   type DdrStandard,
   type DdrTuningPlan,
+  type EcoChecklist,
+  type JlcStackupId,
   type PcbSnapshot,
 } from '@jlc-ddr-tuner/core';
 
@@ -285,7 +293,15 @@ let state: {
   afterAudit?: DdrAuditReport;
   plan?: DdrTuningPlan;
   comparison?: AuditComparison;
-} = {};
+  eco?: EcoChecklist;
+  activeStandard: DdrStandard;
+  selectedNets: Set<string>;
+  packageDelaysPs: Record<string, number>;
+} = {
+  activeStandard: 'DDR3-1600',
+  selectedNets: new Set<string>(),
+  packageDelaysPs: {},
+};
 
 function el(id: string): HTMLElement {
   return document.getElementById(id)!;
@@ -297,8 +313,169 @@ function setStatus(msg: string, kind: 'info' | 'ok' | 'err' = 'info'): void {
   bar.className = `status status-${kind}`;
 }
 
-function getSelectedStandard(): DdrStandard {
-  return (el('stdSelect') as HTMLSelectElement).value as DdrStandard;
+function resolveStandard(snap?: PcbSnapshot): { standard: DdrStandard; autoNote?: string } {
+  const val = (el('stdSelect') as HTMLSelectElement).value;
+  if (val === 'AUTO') {
+    if (snap) {
+      const det = detectRecommendedDdrStandard(snap);
+      return { standard: det.standard, autoNote: `自动识别为 ${det.standard}（${det.reason}）` };
+    }
+    return { standard: state.activeStandard };
+  }
+  return { standard: val as DdrStandard };
+}
+
+function applyPackageDelaysToSnapshot(snap: PcbSnapshot): PcbSnapshot {
+  if (Object.keys(state.packageDelaysPs).length === 0) return snap;
+  return {
+    ...snap,
+    packageDelaysPs: { ...(snap.packageDelaysPs ?? {}), ...state.packageDelaysPs },
+  };
+}
+
+function getNetGroupLabel(kind: string, byteLane?: number, channel?: string): string {
+  const ch = channel ? `CH${channel} ` : '';
+  if (kind === 'DQ' || kind === 'DM' || kind === 'DQS') {
+    return `${ch}Byte${byteLane ?? 0}${kind === 'DQS' ? ' (DQS)' : ''}`;
+  }
+  if (kind === 'CLK') return `${ch}CLK`;
+  if (kind === 'ADDR' || kind === 'CMD' || kind === 'CTRL') return `${ch}ADDR/CMD`;
+  return `${ch}${kind}`;
+}
+
+async function highlightNetOnCanvas(net: string): Promise<void> {
+  try {
+    await eda.pcb_Net.unhighlightAllNets();
+    await eda.pcb_Net.highlightNet(net);
+    setStatus(`已在画布高亮网络: ${net}`, 'ok');
+  } catch (e) {
+    setStatus(`高亮失败: ${String(e)}`, 'err');
+  }
+}
+
+function renderNetTable(): void {
+  const report = state.afterAudit ?? state.beforeAudit;
+  const tbody = el('netTableBody');
+  const chipsEl = el('groupQuickChips');
+  if (!report) {
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:18px;">请先点击「1. 扫描核查」读取网络长度与时序明细</td></tr>`;
+    chipsEl.innerHTML = '';
+    return;
+  }
+
+  // Build quick skew & status lookup per net
+  const skewByNet = new Map<string, { skewPs: number; status: 'pass' | 'warn' | 'fail' }>();
+  for (const dp of report.diffPairAudits) {
+    skewByNet.set(dp.positiveNet, { skewPs: dp.intraPairSkewPs, status: dp.status });
+    skewByNet.set(dp.negativeNet, { skewPs: dp.intraPairSkewPs, status: dp.status });
+  }
+  for (const lane of report.byteLaneAudits) {
+    for (const m of lane.memberNets) {
+      skewByNet.set(m.net, { skewPs: m.deltaToDqsPs, status: m.status });
+    }
+  }
+  if (report.addrCmdAudit) {
+    for (const m of report.addrCmdAudit.members) {
+      skewByNet.set(m.net, { skewPs: m.deltaToClkPs, status: m.status });
+    }
+  }
+
+  const planByNet = new Map((state.plan?.actions ?? []).map((a) => [a.net, a]));
+  const groupBuckets = new Map<string, string[]>();
+
+  const rowsHtml = report.netAnalyses
+    .map((na) => {
+      const net = na.classification.net;
+      const grp = getNetGroupLabel(na.classification.groupKind, na.classification.byteLane, na.classification.channel);
+      const bucketKey =
+        na.classification.groupKind === 'CLK' || na.classification.groupKind === 'DQS'
+          ? 'Diff Pairs'
+          : na.classification.byteLane !== undefined
+            ? `Byte${na.classification.byteLane}`
+            : 'ADDR/CMD';
+      const arr = groupBuckets.get(bucketKey) ?? [];
+      arr.push(net);
+      groupBuckets.set(bucketKey, arr);
+
+      const sk = skewByNet.get(net);
+      const act = planByNet.get(net);
+      const addedMil = act ? act.replacements.reduce((s, r) => s + r.addedLengthMil, 0) : 0;
+      const planText =
+        act && addedMil > 0
+          ? `+${addedMil.toFixed(0)} mil`
+          : act?.status === 'blocked'
+            ? '受阻'
+            : '-';
+      const st = sk?.status ?? 'pass';
+      const checked = state.selectedNets.has(net) ? 'checked' : '';
+      return `
+        <tr>
+          <td><input type="checkbox" class="net-chk" data-net="${net}" ${checked} /></td>
+          <td><span class="clickable-net" data-hl-net="${net}">${net}</span></td>
+          <td>${grp}</td>
+          <td class="num">${na.totalRoutedLengthMil.toFixed(1)}</td>
+          <td class="num">${na.flightTimePs.toFixed(2)}</td>
+          <td class="num">${na.packageDelayPs > 0 ? na.packageDelayPs.toFixed(1) : '-'}</td>
+          <td class="num">${sk ? (sk.skewPs > 0 ? '+' : '') + sk.skewPs.toFixed(2) : '-'}</td>
+          <td class="num" style="color:${addedMil > 0 ? '#4ade80' : '#94a3b8'}">${planText}</td>
+          <td><span class="tag tag-${st}">${st.toUpperCase()}</span></td>
+        </tr>`;
+    })
+    .join('');
+
+  tbody.innerHTML = rowsHtml || `<tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:16px;">未检测到 DDR 网络</td></tr>`;
+
+  // Group quick-select chips
+  chipsEl.innerHTML = [...groupBuckets.entries()]
+    .map(
+      ([g, nets]) =>
+        `<button class="mini-btn" data-sel-group="${g}" title="仅勾选 ${g} (${nets.length}条)">仅选 ${g} (${nets.length})</button>`,
+    )
+    .join('');
+
+  chipsEl.querySelectorAll<HTMLButtonElement>('[data-sel-group]').forEach((btn) => {
+    btn.onclick = () => {
+      const g = btn.dataset.selGroup!;
+      const nets = groupBuckets.get(g) ?? [];
+      state.selectedNets = new Set(nets);
+      replanForSelection();
+      setStatus(`已选中分组「${g}」（${nets.length} 条网络），点击「2. 写回所选绕线」仅调优该组。`, 'info');
+    };
+  });
+
+  tbody.querySelectorAll<HTMLInputElement>('.net-chk').forEach((chk) => {
+    chk.onchange = () => {
+      const net = chk.dataset.net!;
+      if (chk.checked) state.selectedNets.add(net);
+      else state.selectedNets.delete(net);
+    };
+  });
+
+  tbody.querySelectorAll<HTMLElement>('[data-hl-net]').forEach((node) => {
+    node.onclick = () => void highlightNetOnCanvas(node.dataset.hlNet!);
+  });
+}
+
+function replanForSelection(): void {
+  if (!state.beforeSnapshot || !state.beforeAudit) return;
+  const targetNets = [...state.selectedNets];
+  if (targetNets.length === 0) {
+    state.plan = undefined;
+    state.comparison = undefined;
+    state.eco = generateEcoChecklist(state.afterAudit ?? state.beforeAudit);
+    renderResults();
+    return;
+  }
+  const plan = planDdrTuning(state.beforeSnapshot, {
+    standard: state.activeStandard,
+    targetNets,
+  });
+  const simSnap = applyTuningPlanToSnapshot(state.beforeSnapshot, plan);
+  const simAudit = auditDdrPcb(simSnap, { standard: state.activeStandard });
+  state.plan = plan;
+  state.comparison = compareAuditReports(state.beforeAudit, simAudit);
+  state.eco = generateEcoChecklist(state.afterAudit ?? state.beforeAudit, plan);
+  renderResults();
 }
 
 function renderResults(): void {
@@ -310,40 +487,32 @@ function renderResults(): void {
   el('kpiDiffSkew').textContent = `${report.summary.worstDiffSkewPs} ps`;
   el('kpiSplitXtalk').textContent = `${report.summary.referencePlaneViolationCount} / ${report.summary.crosstalkViolationCount}`;
 
-  // Findings list with canvas navigation buttons
+  // ECO checklist cards with canvas navigation buttons
+  const eco = state.eco ?? generateEcoChecklist(report, state.plan);
   const listEl = el('findingsList');
-  if (report.findings.length === 0) {
+  if (eco.items.length === 0) {
     listEl.innerHTML = `<div class="empty-ok">✓ 所有 DDR 时序、串扰、跨分割与端接核查全部通过！</div>`;
   } else {
-    listEl.innerHTML = report.findings
+    listEl.innerHTML = eco.items
       .map(
-        (f, i) => `
-      <div class="finding-card sev-${f.severity}">
-        <div class="finding-head">
-          <span class="tag tag-${f.severity}">${f.severity.toUpperCase()}</span>
-          <strong>${f.title}</strong>
+        (it) => `
+      <div class="card ${it.priority.toLowerCase()}">
+        <div class="card-head">
+          <span class="tag tag-${it.priority.toLowerCase()}">${it.priority}</span>
+          ${it.autoFixable ? `<span class="tag tag-auto">可一键写回</span>` : ''}
+          <strong>${it.title}</strong>
         </div>
-        <div class="finding-detail">${f.detail}</div>
-        <div class="finding-rec">${f.recommendation}</div>
-        <div class="finding-actions">
-          ${f.net ? `<button class="mini-btn" data-hl-net="${f.net}">高亮网络 ${f.net}</button>` : ''}
-          ${f.location ? `<button class="mini-btn" data-nav-x="${f.location.x}" data-nav-y="${f.location.y}">定位坐标 (${f.location.x.toFixed(0)}, ${f.location.y.toFixed(0)})</button>` : ''}
+        <div class="card-rec">${it.action}</div>
+        <div class="card-actions">
+          ${it.net ? `<button class="mini-btn" data-hl-net="${it.net}">高亮 ${it.net}</button>` : ''}
+          ${it.location ? `<button class="mini-btn" data-nav-x="${it.location.x}" data-nav-y="${it.location.y}">定位 (${it.location.x.toFixed(0)}, ${it.location.y.toFixed(0)})</button>` : ''}
         </div>
       </div>`,
       )
       .join('');
 
     listEl.querySelectorAll<HTMLButtonElement>('[data-hl-net]').forEach((btn) => {
-      btn.onclick = async () => {
-        const net = btn.dataset.hlNet!;
-        try {
-          await eda.pcb_Net.unhighlightAllNets();
-          await eda.pcb_Net.highlightNet(net);
-          setStatus(`已在画布高亮网络: ${net}`, 'ok');
-        } catch (e) {
-          setStatus(`高亮失败: ${String(e)}`, 'err');
-        }
-      };
+      btn.onclick = () => void highlightNetOnCanvas(btn.dataset.hlNet!);
     });
 
     listEl.querySelectorAll<HTMLButtonElement>('[data-nav-x]').forEach((btn) => {
@@ -364,41 +533,52 @@ function renderResults(): void {
   const planEl = el('planSummary');
   if (state.plan) {
     const p = state.plan;
-    const cmpText = state.comparison
-      ? `评分 ${state.beforeAudit!.score} → ${state.afterAudit!.score} (${state.comparison.scoreDelta >= 0 ? '+' : ''}${state.comparison.scoreDelta}) | 字节组偏斜 ${state.beforeAudit!.summary.worstIntraByteSkewPs} → ${state.afterAudit!.summary.worstIntraByteSkewPs} ps`
-      : '';
+    const afterRef = state.afterAudit ?? state.comparison?.after;
+    const cmpText =
+      state.comparison && afterRef
+        ? `预计/实测提升：评分 ${state.beforeAudit!.score} → ${afterRef.score} (${state.comparison.scoreDelta >= 0 ? '+' : ''}${state.comparison.scoreDelta}) | 字节组 ${state.beforeAudit!.summary.worstIntraByteSkewPs} → ${afterRef.summary.worstIntraByteSkewPs} ps | 差分 ${state.beforeAudit!.summary.worstDiffSkewPs} → ${afterRef.summary.worstDiffSkewPs} ps`
+        : '';
     planEl.innerHTML = `
       <div class="plan-box">
-        <div><strong>调优计划：</strong>目标 ${p.summary.totalNetsTargeted} 条网络（完全对齐 ${p.summary.fullyTunedNets}），替换 ${p.summary.totalTracksReplaced} 段，新增 ${p.summary.totalSegmentsAdded} 段 45° 蛇形走线（+${p.summary.totalAddedLengthMil} mil）</div>
-        <div style="margin-top:4px;color:#4ade80">${cmpText}</div>
+        <div><strong>绕线方案预览（已勾选 ${state.selectedNets.size} 条网络）：</strong>将调优 ${p.summary.totalNetsTargeted} 条（完全对齐 ${p.summary.fullyTunedNets}），替换 ${p.summary.totalTracksReplaced} 段，新增 ${p.summary.totalSegmentsAdded} 段 45° 蛇形线（+${p.summary.totalAddedLengthMil} mil）</div>
+        <div style="margin-top:3px;color:#4ade80">${cmpText}</div>
       </div>`;
   } else {
     planEl.innerHTML = '';
   }
+
+  renderNetTable();
 }
 
 async function handleScan(): Promise<void> {
   setStatus('正在提取当前 PCB 叠层、走线、过孔、焊盘与参考平面...', 'info');
   try {
-    const snap = await extractCurrentPcbSnapshot();
-    const std = getSelectedStandard();
+    const rawSnap = await extractCurrentPcbSnapshot();
+    const snap = applyPackageDelaysToSnapshot(rawSnap);
+    const { standard: std, autoNote } = resolveStandard(snap);
     const audit = auditDdrPcb(snap, { standard: std });
+    const allNets = new Set(audit.netAnalyses.map((n) => n.classification.net));
     const plan = planDdrTuning(snap, { standard: std });
     const simSnap = applyTuningPlanToSnapshot(snap, plan);
     const simAudit = auditDdrPcb(simSnap, { standard: std });
     const cmp = compareAuditReports(audit, simAudit);
+    const eco = generateEcoChecklist(audit, plan);
 
     state = {
+      ...state,
       beforeSnapshot: snap,
       afterSnapshot: undefined,
       beforeAudit: audit,
       afterAudit: undefined,
       plan,
       comparison: cmp,
+      eco,
+      activeStandard: std,
+      selectedNets: allNets,
     };
     renderResults();
     setStatus(
-      `扫描完成：识别 ${audit.summary.totalDdrNets} 条 DDR 网络 (${audit.detectedTopology.toUpperCase()})，综合评分 ${audit.score}/100，可自动调优 ${plan.summary.totalNetsTargeted} 条网络`,
+      `扫描完成：${autoNote ? `${autoNote}；` : ''}识别 ${audit.summary.totalDdrNets} 条 DDR 网络 (${audit.detectedTopology.toUpperCase()})，评分 ${audit.score}/100，ECO 待办 P0=${eco.summary.p0BlockingCount} / P1=${eco.summary.p1TimingCount}`,
       'ok',
     );
   } catch (err) {
@@ -557,11 +737,12 @@ async function handleApply(): Promise<void> {
       }
     }
 
-    const afterSnap = await extractCurrentPcbSnapshot();
-    const afterAudit = auditDdrPcb(afterSnap, { standard: getSelectedStandard() });
+    const afterSnap = applyPackageDelaysToSnapshot(await extractCurrentPcbSnapshot());
+    const afterAudit = auditDdrPcb(afterSnap, { standard: state.activeStandard });
     state.afterSnapshot = afterSnap;
     state.afterAudit = afterAudit;
     state.comparison = compareAuditReports(state.beforeAudit!, afterAudit);
+    state.eco = generateEcoChecklist(afterAudit);
     renderResults();
     setStatus(
       `✓ 写回成功！评分 ${state.beforeAudit!.score} → ${afterAudit.score}，字节组最大偏斜 ${state.beforeAudit!.summary.worstIntraByteSkewPs} → ${afterAudit.summary.worstIntraByteSkewPs} ps`,
@@ -667,10 +848,187 @@ async function handleCalibrateDrc(): Promise<void> {
   }
 }
 
+function handleExportEcoCsv(): void {
+  const report = state.afterAudit ?? state.beforeAudit;
+  if (!report) {
+    setStatus('请先执行扫描后再导出 ECO。', 'err');
+    return;
+  }
+  const eco = state.eco ?? generateEcoChecklist(report, state.plan);
+  const csv = '\uFEFF' + formatEcoChecklistCsv(eco);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${report.projectName}-ddr-eco.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  setStatus(`✓ 已导出 ${eco.items.length} 条 ECO 整改清单 (.csv)`, 'ok');
+}
+
+async function handleCopyEcoMd(): Promise<void> {
+  const report = state.afterAudit ?? state.beforeAudit;
+  if (!report) {
+    setStatus('请先执行扫描后再复制 ECO。', 'err');
+    return;
+  }
+  const eco = state.eco ?? generateEcoChecklist(report, state.plan);
+  const md = formatEcoChecklistMarkdown(eco);
+  try {
+    await navigator.clipboard.writeText(md);
+    setStatus(`✓ 已复制 ${eco.items.length} 条 Markdown ECO 清单到剪贴板`, 'ok');
+  } catch {
+    setStatus('剪贴板受限，已改为导出 Markdown 文件', 'info');
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${report.projectName}-ddr-eco.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+}
+
+function renderImpedanceCalc(): void {
+  const stackupId = (el('impStackupSelect') as HTMLSelectElement).value as JlcStackupId;
+  const targetZ0 = Number((el('impTargetZ0') as HTMLInputElement).value) || 50;
+  const targetZdiff = Number((el('impTargetZdiff') as HTMLInputElement).value) || 100;
+  const spacing = Number((el('impSpacing') as HTMLInputElement).value) || 5.0;
+  const sol = solveJlcImpedanceWidth(stackupId, targetZ0, targetZdiff, spacing);
+
+  const rows = sol.recommendations
+    .map(
+      (r) => `
+      <tr>
+        <td><strong>${r.layerName}</strong><br/><span style="color:#94a3b8;font-size:10px">${r.structure} · 参考 ${r.referenceLayers}</span></td>
+        <td class="num"><strong>${r.singleEnded.widthMil} mil</strong><br/><span style="color:#94a3b8;font-size:10px">${r.singleEnded.widthMm} mm (${r.singleEnded.actualZ0Ohm}Ω)</span></td>
+        <td class="num"><strong>${r.differential.widthMil} / ${r.differential.spacingMil} mil</strong><br/><span style="color:#94a3b8;font-size:10px">${r.differential.widthMm}/${r.differential.spacingMm} mm (${r.differential.actualZdiffOhm}Ω)</span></td>
+        <td class="num">${r.singleEnded.delayPsPerMil.toFixed(4)}<br/><span style="color:#94a3b8;font-size:10px">ps/mil</span></td>
+      </tr>`,
+    )
+    .join('');
+
+  el('impResultBox').innerHTML = `
+    <div class="plan-box" style="margin-bottom:8px;">
+      <div><strong>${sol.stackup.name}</strong></div>
+      <div style="color:#94a3b8;font-size:11px;margin-top:2px;">最小线宽/距 ${sol.stackup.minTraceSpaceMil} mil · 最小过孔 ${sol.stackup.minViaHolePadMm}</div>
+      <div style="color:#cbd5e1;font-size:11px;margin-top:3px;">${sol.stackup.note}</div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>信号层</th><th class="num">单端 ${targetZ0}Ω 线宽</th><th class="num">差分 ${targetZdiff}Ω (W/S)</th><th class="num">传播延时</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+function wireTabs(): void {
+  document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const target = btn.dataset.tab!;
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${target}`));
+    };
+  });
+}
+
 window.addEventListener('DOMContentLoaded', () => {
+  wireTabs();
+  renderImpedanceCalc();
+
   el('btnScan').onclick = () => void handleScan();
-  el('btnApply').onclick = () => void handleApply();
+  el('btnApply').onclick = () => {
+    replanForSelection();
+    void handleApply();
+  };
   el('btnUndo').onclick = () => void handleUndo();
   el('btnExport').onclick = () => handleExportHtml();
   el('btnCalibrateDrc').onclick = () => void handleCalibrateDrc();
+  el('btnExportEcoCsv').onclick = () => handleExportEcoCsv();
+  el('btnCopyEcoMd').onclick = () => void handleCopyEcoMd();
+
+  // Selective net tuning controls
+  el('btnSelAll').onclick = () => {
+    const rep = state.afterAudit ?? state.beforeAudit;
+    if (!rep) return;
+    state.selectedNets = new Set(rep.netAnalyses.map((n) => n.classification.net));
+    replanForSelection();
+  };
+  el('btnSelNone').onclick = () => {
+    state.selectedNets.clear();
+    replanForSelection();
+  };
+  el('btnSelFail').onclick = () => {
+    const rep = state.afterAudit ?? state.beforeAudit;
+    if (!rep) return;
+    const fails = new Set<string>();
+    for (const dp of rep.diffPairAudits) {
+      if (dp.status !== 'pass') { fails.add(dp.positiveNet); fails.add(dp.negativeNet); }
+    }
+    for (const lane of rep.byteLaneAudits) {
+      for (const m of lane.memberNets) if (m.status !== 'pass') fails.add(m.net);
+    }
+    if (rep.addrCmdAudit) {
+      for (const m of rep.addrCmdAudit.members) if (m.status !== 'pass') fails.add(m.net);
+    }
+    state.selectedNets = fails;
+    replanForSelection();
+    setStatus(`已自动勾选 ${fails.size} 条超限/预警网络。`, 'info');
+  };
+  el('btnReplanSel').onclick = () => {
+    replanForSelection();
+    setStatus(`已按当前勾选的 ${state.selectedNets.size} 条网络刷新蛇形绕线预览。`, 'ok');
+  };
+  (el('chkMaster') as HTMLInputElement).onchange = (ev) => {
+    const checked = (ev.target as HTMLInputElement).checked;
+    const rep = state.afterAudit ?? state.beforeAudit;
+    if (!rep) return;
+    state.selectedNets = checked ? new Set(rep.netAnalyses.map((n) => n.classification.net)) : new Set();
+    replanForSelection();
+  };
+
+  // Package delay CSV/Vivado import
+  (el('pkgFileInput') as HTMLInputElement).onchange = async (ev) => {
+    const file = (ev.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    (el('pkgTextInput') as HTMLTextAreaElement).value = await file.text();
+  };
+  el('btnApplyPkg').onclick = () => {
+    const text = (el('pkgTextInput') as HTMLTextAreaElement).value;
+    const defaultDes = (el('pkgDefaultDes') as HTMLInputElement).value.trim() || undefined;
+    try {
+      const res = parsePackageDelayTable(text, { defaultDesignator: defaultDes });
+      state.packageDelaysPs = res.delaysPs;
+      el('pkgBadge').textContent = `已加载 ${res.entriesCount} 条引脚延时 (${res.detectedFormat})`;
+      el('pkgBadge').style.color = '#4ade80';
+      setStatus(`✓ 已解析 ${res.entriesCount} 条封装 Pin Delay (${res.detectedFormat})，正在重算飞行时间...`, 'ok');
+      if (state.beforeSnapshot) void handleScan();
+    } catch (e) {
+      setStatus(`封装延时解析失败: ${String(e)}`, 'err');
+    }
+  };
+  el('btnClearPkg').onclick = () => {
+    state.packageDelaysPs = {};
+    (el('pkgTextInput') as HTMLTextAreaElement).value = '';
+    el('pkgBadge').textContent = '当前未加载封装延时';
+    el('pkgBadge').style.color = '#94a3b8';
+    setStatus('已清空封装延时覆写。', 'info');
+    if (state.beforeSnapshot) void handleScan();
+  };
+
+  // Impedance calculator
+  el('btnCalcImp').onclick = () => renderImpedanceCalc();
+  el('impStackupSelect').onchange = () => renderImpedanceCalc();
+  el('btnImpPreset50').onclick = () => {
+    (el('impTargetZ0') as HTMLInputElement).value = '50';
+    (el('impTargetZdiff') as HTMLInputElement).value = '100';
+    renderImpedanceCalc();
+  };
+  el('btnImpPreset40').onclick = () => {
+    (el('impTargetZ0') as HTMLInputElement).value = '40';
+    (el('impTargetZdiff') as HTMLInputElement).value = '80';
+    renderImpedanceCalc();
+  };
 });

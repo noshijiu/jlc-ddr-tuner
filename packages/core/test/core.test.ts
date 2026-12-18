@@ -8,9 +8,17 @@ import {
   calcStripline,
   classifyDdrNet,
   compareAuditReports,
+  detectRecommendedDdrStandard,
+  formatEcoChecklistCsv,
+  formatEcoChecklistMarkdown,
+  generateEcoChecklist,
   generateHtmlReport,
+  getDdrRuleProfile,
+  listDdrRuleProfiles,
   makeRectPolygon,
+  parsePackageDelayTable,
   planDdrTuning,
+  solveJlcImpedanceWidth,
   type PcbSnapshot,
 } from '../src/index.js';
 
@@ -356,4 +364,111 @@ test('DDR4 RDIMM multiplexed pins, ECC CB0..7, bare A0..A17 promotion, and colli
 
   const after = auditDdrPcb(applyTuningPlanToSnapshot(board, plan), { standard: 'DDR3-1600' });
   assert.ok(after.summary.worstIntraByteSkewPs <= 5, `Fused chain tuned skew should be <= 5 ps, got ${after.summary.worstIntraByteSkewPs}`);
+});
+
+test('LPDDR4 / LPDDR4X / DDR5 profiles, dual-channel CHA/CHB classification, and AUTO standard detection', () => {
+  const profiles = listDdrRuleProfiles();
+  assert.equal(profiles.length, 7);
+  assert.equal(getDdrRuleProfile('LPDDR4X-4266').requireVttTerminationForFlyBy, false);
+  assert.equal(getDdrRuleProfile('DDR5-4800').maxIntraByteSkewPs, 5.0);
+
+  // Dual-channel LPDDR4X nets must separate Channel A and Channel B byte lanes & diff pairs
+  const dqA = classifyDdrNet('LPDDR4_CHA_DQ0');
+  const dqB = classifyDdrNet('LPDDR4_CHB_DQ0');
+  assert.equal(dqA.groupKind, 'DQ');
+  assert.equal(dqA.channel, 'A');
+  assert.equal(dqA.byteLane, 0);
+  assert.equal(dqB.groupKind, 'DQ');
+  assert.equal(dqB.channel, 'B');
+  assert.equal(dqB.byteLane, 2);
+
+  const dqsA = classifyDdrNet('LPDDR4X_DQS0_A_T');
+  const dqsB = classifyDdrNet('LPDDR4X_DQS0_B_C');
+  assert.equal(dqsA.groupKind, 'DQS');
+  assert.equal(dqsA.diffPolarity, 'P');
+  assert.equal(dqsA.diffPairName, 'DDR_CHA_DQS0');
+  assert.equal(dqsB.groupKind, 'DQS');
+  assert.equal(dqsB.diffPolarity, 'N');
+  assert.equal(dqsB.diffPairName, 'DDR_CHB_DQS0');
+
+  assert.equal(classifyDdrNet('LPDDR4_DMI0_A').groupKind, 'DM');
+  assert.equal(classifyDdrNet('LPDDR4_CA4_B').groupKind, 'ADDR');
+  assert.equal(classifyDdrNet('DDR5_CA12').groupKind, 'ADDR');
+
+  // Auto-detect DDR standard
+  const board = createSyntheticFlyByBoard();
+  assert.equal(detectRecommendedDdrStandard(board).standard, 'DDR3-1600');
+  const lpBoard: PcbSnapshot = {
+    ...board,
+    projectName: 'RK3588_LPDDR4X_Carrier',
+    tracks: [
+      { id: 'l1', net: 'LPDDR4X_DMI0_A', layer: 1, start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, width: 4 },
+      { id: 'l2', net: 'LPDDR4X_CA0_A', layer: 1, start: { x: 0, y: 20 }, end: { x: 100, y: 20 }, width: 4 },
+    ],
+  };
+  assert.equal(detectRecommendedDdrStandard(lpBoard).standard, 'LPDDR4X-4266');
+});
+
+test('Package Pin Delay parser handles Vivado CSV, generic CSV, JSON, and unit conversion', () => {
+  const vivadoCsv = [
+    'Pin Number,Pin Name,Signal Name,Min Trace Delay (ps),Max Trace Delay (ps)',
+    'A12,PS_DDR_DQ0,DDR_DQ0,34.0,42.0',
+    'B14,PS_DDR_DQS0_P,DDR_DQS0_P,40.0,46.0',
+  ].join('\n');
+  const vRes = parsePackageDelayTable(vivadoCsv, { defaultDesignator: 'U1' });
+  assert.equal(vRes.detectedFormat, 'vivado-csv');
+  assert.equal(vRes.delaysPs['U1.A12'], 38);
+  assert.equal(vRes.delaysPs['DDR_DQ0'], 38);
+  assert.equal(vRes.delaysPs['DDR_DQS0_P'], 43);
+
+  const genericCsv = 'Net,Delay\nDDR_DQ0,0.035ns\nDDR_DQ1,5mm\nU1,C4,22.5ps';
+  const gRes = parsePackageDelayTable(genericCsv);
+  assert.equal(gRes.delaysPs['DDR_DQ0'], 35);
+  assert.equal(gRes.delaysPs['DDR_DQ1'], 31);
+  assert.equal(gRes.delaysPs['U1.C4'], 22.5);
+
+  const jsonRes = parsePackageDelayTable('{"U1.A1": 28.4, "DDR_CLK_P": "19.2ps"}');
+  assert.equal(jsonRes.detectedFormat, 'json');
+  assert.equal(jsonRes.delaysPs['U1.A1'], 28.4);
+  assert.equal(jsonRes.delaysPs['DDR_CLK_P'], 19.2);
+});
+
+test('Selective tuning (targetNets) tunes only whitelisted nets and leaves others untouched', () => {
+  const board = createSyntheticFlyByBoard();
+  const plan = planDdrTuning(board, {
+    standard: 'DDR3-1600',
+    targetNets: ['DDR_DQ0'],
+  });
+  assert.ok(plan.actions.length >= 1, 'Whitelisted DDR_DQ0 should be planned');
+  for (const act of plan.actions) {
+    assert.equal(act.net, 'DDR_DQ0', `Only DDR_DQ0 should be tuned, got ${act.net}`);
+  }
+});
+
+test('JLCPCB 4/6/8-layer impedance width solver and prioritized ECO checklist generation', () => {
+  const sol6L = solveJlcImpedanceWidth('JLC06161H-3313', 50, 100, 5.0);
+  assert.equal(sol6L.recommendations.length, 2);
+  const outer = sol6L.recommendations[0];
+  assert.ok(
+    Math.abs(outer.singleEnded.actualZ0Ohm - 50) <= 1.0,
+    `Expected solved 6L outer Z0 near 50Ω, got ${outer.singleEnded.actualZ0Ohm}`,
+  );
+  assert.ok(
+    Math.abs(outer.differential.actualZdiffOhm - 100) <= 1.5,
+    `Expected solved 6L outer Zdiff near 100Ω, got ${outer.differential.actualZdiffOhm}`,
+  );
+  assert.ok(outer.singleEnded.widthMil >= 4.0 && outer.singleEnded.widthMil <= 8.5);
+
+  const board = createSyntheticFlyByBoard();
+  const audit = auditDdrPcb(board, { standard: 'DDR3-1600' });
+  const plan = planDdrTuning(board, { standard: 'DDR3-1600' });
+  const eco = generateEcoChecklist(audit, plan);
+  assert.ok(eco.summary.p0BlockingCount >= 1, 'Expected P0 blocking ECO items (GND split / VTT)');
+  assert.ok(eco.summary.p1TimingCount >= 1, 'Expected P1 timing ECO items');
+  assert.ok(eco.summary.autoFixableCount >= 1, 'Expected auto-fixable ECO items');
+
+  const md = formatEcoChecklistMarkdown(eco);
+  assert.ok(md.includes('| 编号 | 级别 |'));
+  const csv = formatEcoChecklistCsv(eco);
+  assert.ok(csv.startsWith('ECO_ID,Priority,Category'));
 });

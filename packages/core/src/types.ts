@@ -8,7 +8,14 @@ export const MIL_TO_MM = 0.0254;
 export const MM_TO_MIL = 1 / 0.0254;
 export const C0_MIL_PER_PS = 11.802852677165355; // 299.792458 mm/ns in mil/ps
 
-export type DdrStandard = 'DDR3-1333' | 'DDR3-1600' | 'DDR4-2400' | 'DDR4-3200';
+export type DdrStandard =
+  | 'DDR3-1333'
+  | 'DDR3-1600'
+  | 'DDR4-2400'
+  | 'DDR4-3200'
+  | 'LPDDR4-3200'
+  | 'LPDDR4X-4266'
+  | 'DDR5-4800';
 
 export type DdrTopologyType = 'fly-by' | 't-branch' | 'point-to-point' | 'unknown';
 
@@ -228,6 +235,8 @@ export interface LayerPhysicsModel {
 export interface NetClassification {
   net: string;
   groupKind: DdrSignalGroupKind;
+  /** Optional memory channel identifier for dual-channel LPDDR4/LPDDR4X/DDR5 (e.g. 'A', 'B', '0', '1') */
+  channel?: string;
   byteLane?: number; // 0, 1, 2, 3...
   bitIndex?: number;
   diffPolarity?: 'P' | 'N';
